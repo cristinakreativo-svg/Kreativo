@@ -12441,17 +12441,47 @@ function PoprireTab({C}){
   </div>;
 }
 
+// ---- Consumuri vopsele: parsare + extragere pe grupe (funcții pure) ----
+const cvNorm=(v)=>String(v==null?"":v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+const cvNum=(v)=>{ if(typeof v==="number") return v; const n=parseFloat(String(v==null?"":v).replace(/\./g,"").replace(",",".")); return isNaN(n)?0:n; };
+function consumVopParse(rows){
+  let h=-1;
+  for(let i=0;i<Math.min(rows.length,40);i++){ const t=rows[i].map(cvNorm); if(t.includes("cod")&&t.some(x=>x.startsWith("cantitate facturata"))){ h=i; break; } }
+  if(h<0) return {err:"Nu găsesc antetul (coloanele „Cod”, „Produs”, „Cantitate facturată”). Verifică fișierul."};
+  const hd=rows[h].map(cvNorm);
+  const ix=(f)=>hd.findIndex(f);
+  const c={gest:ix(x=>x==="gestiune"),tert:ix(x=>x==="tert"||x==="client"),data:ix(x=>x==="data"),nr:ix(x=>x==="numar"),serie:ix(x=>x==="serie"),grupa:ix(x=>x==="grupa"),
+    cod:hd.indexOf("cod"),prod:ix(x=>x==="produs"||x==="denumire"),um:ix(x=>x==="um"),q:ix(x=>x.startsWith("cantitate facturata")),qa:ix(x=>x.startsWith("cantitate avizata")),qr:ix(x=>x.startsWith("cantitate ramasa")),
+    val:ix(x=>x.startsWith("valoare")),tva:ix(x=>x.startsWith("tva")),agent:ix(x=>x==="agent")};
+  if(c.prod<0||c.val<0) return {err:"Lipsește coloana „Produs” sau „Valoare”."};
+  const g=(r,k)=>c[k]<0?"":r[c[k]];
+  const recs=[]; let ignorate=0;
+  for(let i=h+1;i<rows.length;i++){
+    const r=rows[i]; const cod=String(r[c.cod]==null?"":r[c.cod]).trim().toUpperCase(); const q=cvNum(r[c.q]);
+    if(!cod||!(q!==0)){ if(cod||q) ignorate++; continue; }
+    recs.push({gest:g(r,"gest"),tert:g(r,"tert"),data:g(r,"data"),nr:g(r,"nr"),serie:g(r,"serie"),grupa:String(g(r,"grupa")||"").trim().toUpperCase(),cod,den:String(r[c.prod]||"").replace(/\*+\s*$/,"").trim(),um:g(r,"um"),q,qa:cvNum(g(r,"qa")),qr:cvNum(g(r,"qr")),val:cvNum(r[c.val]),tva:cvNum(g(r,"tva")),agent:g(r,"agent")});
+  }
+  const grupe={}; recs.forEach(x=>{ if(x.grupa) grupe[x.grupa]=(grupe[x.grupa]||0)+1; });
+  return {recs,hasG:c.grupa>=0,grupe,ignorate};
+}
+// grupele care încep cu „B” = Benjamin Moore (BVO vopsele, BPR/BPI amorse, BCOL coloranți)
+const consumVopGrupeImplicit=(grupe)=>{const o={};Object.keys(grupe).forEach(k=>{o[k]=k.startsWith("B");});return o;};
+function consumVopAgg(recs){
+  const map=new Map();
+  recs.forEach(r=>{ const o=map.get(r.cod)||{cod:r.cod,den:r.den,q:0,val:0}; o.q+=r.q; o.val+=r.val; map.set(r.cod,o); });
+  return [...map.values()].sort((a,b)=>a.den.localeCompare(b.den,"ro",{numeric:true}));
+}
+
 function ConsumuriVopsele({C}){
   const [msg,setMsg]=React.useState("");
   const [fisier,setFisier]=React.useState("");
-  const [rez,setRez]=React.useState(null);
+  const [brut,setBrut]=React.useState(null);
+  const [grupeSel,setGrupeSel]=React.useState({});
   const fmtN=(n,d)=>Number(n).toLocaleString("ro-RO",{minimumFractionDigits:d,maximumFractionDigits:d});
-  const norm=(v)=>String(v==null?"":v).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim();
-  const num=(v)=>{ if(typeof v==="number") return v; const n=parseFloat(String(v==null?"":v).replace(/\./g,"").replace(",",".")); return isNaN(n)?0:n; };
   const incarca=(file)=>{
     if(!file) return;
     if(typeof XLSX==="undefined"){ setMsg("Modulul Excel nu s-a încărcat (verifică internetul) — reîncearcă."); return; }
-    setMsg("Se citește..."); setRez(null); setFisier(file.name);
+    setMsg("Se citește..."); setBrut(null); setFisier(file.name);
     const rd=new FileReader();
     rd.onerror=()=>setMsg("Fișierul nu poate fi citit.");
     rd.onload=(ev)=>{
@@ -12459,33 +12489,32 @@ function ConsumuriVopsele({C}){
         const wb=XLSX.read(ev.target.result,{type:"array"});
         const ws=wb.Sheets[wb.SheetNames[0]];
         const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});
-        let h=-1;
-        for(let i=0;i<Math.min(rows.length,40);i++){ const t=rows[i].map(norm); if(t.includes("cod")&&t.some(x=>x.startsWith("cantitate facturata"))){ h=i; break; } }
-        if(h<0){ setMsg("Nu găsesc antetul (coloanele „Cod”, „Produs”, „Cantitate facturată”). Verifică fișierul."); return; }
-        const hd=rows[h].map(norm);
-        const ci=hd.indexOf("cod"), pi=hd.findIndex(x=>x==="produs"||x==="denumire"), qi=hd.findIndex(x=>x.startsWith("cantitate facturata")), vi=hd.findIndex(x=>x.startsWith("valoare"));
-        if(pi<0||vi<0){ setMsg("Lipsește coloana „Produs” sau „Valoare”."); return; }
-        const map=new Map(); let citite=0, sarite=0;
-        for(let i=h+1;i<rows.length;i++){
-          const r=rows[i]; const cod=String(r[ci]==null?"":r[ci]).trim().toUpperCase();
-          const q=num(r[qi]);
-          if(!cod||!(q!==0)){ if(cod||q) sarite++; continue; }
-          citite++;
-          const o=map.get(cod)||{cod,den:String(r[pi]||"").replace(/\*+\s*$/,"").trim(),q:0,val:0};
-          o.q+=q; o.val+=num(r[vi]); map.set(cod,o);
-        }
-        const lista=[...map.values()].sort((a,b)=>a.den.localeCompare(b.den,"ro",{numeric:true}));
-        if(!lista.length){ setMsg("Nu am găsit rânduri cu produse."); return; }
-        setRez({lista,citite,sarite});
-        setMsg("");
+        const r=consumVopParse(rows);
+        if(r.err){ setMsg(r.err); return; }
+        if(!r.recs.length){ setMsg("Nu am găsit rânduri cu produse."); return; }
+        setBrut(r); setGrupeSel(r.hasG?consumVopGrupeImplicit(r.grupe):{}); setMsg("");
       }catch(e){ setMsg("Eroare la citire: "+(e&&e.message||e)); }
     };
     rd.readAsArrayBuffer(file);
   };
+  const recsSel=brut?brut.recs.filter(r=>!brut.hasG||grupeSel[r.grupa]):[];
+  const listaAgg=consumVopAgg(recsSel);
+  const rez=brut&&listaAgg.length?{lista:listaAgg,citite:recsSel.length,sarite:brut.ignorate}:null;
   const t1=rez?rez.lista.map(o=>({cod:o.cod,den:o.den,q:Math.round(o.q*1000)/1000,pu:o.q?Math.round(o.val/o.q*100)/100:0,val:Math.round(o.val*100)/100})):[];
   const t2=rez?rez.lista.map(o=>({cod:"M"+o.cod,den:o.den,q:Math.round(o.q*1000)/1000})):[];
   const extra=CONSUM_VOP_COLORANTI.map(c=>({cod:c,den:"",q:0.001}));
   const totQ=t1.reduce((a,x)=>a+x.q,0), totV=t1.reduce((a,x)=>a+x.val,0);
+  const exportaExtras=()=>{
+    const ord=recsSel.slice().sort((a,b)=>String(a.tert).localeCompare(String(b.tert),"ro")||(Number(a.data)||0)-(Number(b.data)||0));
+    const hdr=["Gestiune","Tert","Data","Numar","Serie","Grupa","Cod","Produs","UM","Cantitate facturata","Cantitate avizata","Cantitate ramasa","Valoare neavizata","TVA neavizata","Agent"];
+    const body=ord.map(r=>[r.gest,r.tert,r.data,r.nr,r.serie,r.grupa,r.cod,r.den,r.um,r.q,r.qa,r.qr,r.val,r.tva,r.agent]);
+    const tot=["Total general",ord.length+" rânduri","","","","","","","","","","",Math.round(ord.reduce((a,r)=>a+r.val,0)*100)/100,Math.round(ord.reduce((a,r)=>a+r.tva,0)*100)/100,""];
+    const ws=XLSX.utils.aoa_to_sheet([hdr,...body,tot]);
+    ws["!cols"]=[{wch:11},{wch:34},{wch:11},{wch:11},{wch:13},{wch:8},{wch:12},{wch:44},{wch:6},{wch:10},{wch:10},{wch:10},{wch:14},{wch:13},{wch:12}];
+    body.forEach((r,i)=>{ const cell=ws[XLSX.utils.encode_cell({r:i+1,c:2})]; if(cell&&typeof cell.v==="number") cell.z="dd.mm.yyyy"; });
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Vopsele");
+    XLSX.writeFile(wb,"Vopsele_extras_"+new Date().toISOString().slice(0,10)+".xlsx");
+  };
   const exporta=()=>{
     const wb=XLSX.utils.book_new();
     const a=[["Cod","Denumire","Cantitate totală","Preț vânzare (fără TVA, unitar)","Valoare vânzare (fără TVA)"],...t1.map(x=>[x.cod,x.den,x.q,x.pu,x.val])];
@@ -12500,18 +12529,29 @@ function ConsumuriVopsele({C}){
   const tdr={...td,textAlign:"right",fontVariantNumeric:"tabular-nums"};
   return <div style={{maxWidth:1000}}>
     <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>Consumuri vopsele</div>
-    <div style={{fontSize:13,color:C.textSub,marginBottom:12}}>Încarcă Excelul cu vânzările (cu coloanele Cod, Produs, Cantitate facturată, Valoare). Programul adună produsele identice și face două tabele: vânzări și consum pe coduri M. Nimic nu se salvează în aplicație.</div>
+    <div style={{fontSize:13,color:C.textSub,marginBottom:12}}>Încarcă situația generală (Export Interogări, cu toate produsele). Programul extrage singur vopselele după coloana „Grupa” (implicit toate grupele care încep cu B: BVO, BPR, BPI, BCOL), îți dă Excelul doar cu vopsele pentru contabilitate și, din el, cele două tabele: vânzări și consum pe coduri M. Nimic nu se salvează în aplicație.</div>
     <label style={{display:"inline-block",padding:"9px 16px",background:"#33444D",color:"#fff",cursor:"pointer",fontSize:13,fontWeight:600}}>
       + Încarcă Excel vânzări
       <input type="file" accept=".xlsx,.xls,.csv" style={{display:"none"}} onChange={e=>{incarca(e.target.files&&e.target.files[0]); e.target.value="";}}/>
     </label>
     {fisier&&<span style={{marginLeft:10,fontSize:12,color:C.textMuted}}>{fisier}</span>}
     {msg&&<div style={{marginTop:10,fontSize:13,color:msg.startsWith("Se citește")?C.textMuted:"#B3261E"}}>{msg}</div>}
+    {brut&&brut.hasG&&<div style={{marginTop:14,padding:"10px 14px",background:C.surface,border:`1px solid ${C.border}`}}>
+      <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>Grupe incluse (bifează / debifează)</div>
+      <div style={{display:"flex",gap:14,flexWrap:"wrap"}}>
+        {Object.keys(brut.grupe).sort().map(gp=><label key={gp} style={{display:"flex",alignItems:"center",gap:5,fontSize:13,cursor:"pointer",color:grupeSel[gp]?C.accent:C.textSub,fontWeight:grupeSel[gp]?700:400}}>
+          <input type="checkbox" checked={!!grupeSel[gp]} onChange={e=>setGrupeSel(o=>({...o,[gp]:e.target.checked}))} style={{width:15,height:15,cursor:"pointer"}}/>{gp} <span style={{fontSize:11,color:C.textMuted,fontWeight:400}}>({brut.grupe[gp]})</span>
+        </label>)}
+      </div>
+    </div>}
+    {brut&&!brut.hasG&&<div style={{marginTop:10,fontSize:12,color:"#B3261E"}}>Fișierul nu are coloana „Grupa” — am luat toate rândurile, nu doar vopselele.</div>}
+    {brut&&!rez&&<div style={{marginTop:10,fontSize:13,color:"#B3261E"}}>Nicio grupă bifată sau niciun produs în grupele alese.</div>}
     {rez&&<div style={{marginTop:16}}>
       <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
         <div style={{fontSize:12,color:C.textMuted}}>{rez.citite} rânduri citite → {t1.length} produse distincte{rez.sarite?` · ${rez.sarite} rânduri ignorate (fără cod sau cantitate)`:""}</div>
         <div style={{flex:1}}/>
-        <button onClick={exporta} style={{padding:"8px 16px",background:"#33444D",color:"#fff",border:"none",cursor:"pointer",fontSize:12,fontWeight:600}}>↓ Descarcă Excel (2 foi)</button>
+        <button onClick={exportaExtras} style={{padding:"8px 16px",background:C.accent,color:"#fff",border:"none",cursor:"pointer",fontSize:12,fontWeight:600}}>↓ Excel vopsele (pentru contabilitate)</button>
+        <button onClick={exporta} style={{padding:"8px 16px",background:"#33444D",color:"#fff",border:"none",cursor:"pointer",fontSize:12,fontWeight:600}}>↓ Descarcă situația (2 foi)</button>
       </div>
       <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",margin:"6px 0"}}>Tabel 1 — vânzări pe produs (cantități adunate)</div>
       <table style={{width:"100%",borderCollapse:"collapse",background:C.surface,marginBottom:18}}>
