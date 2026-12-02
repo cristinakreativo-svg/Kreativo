@@ -2300,7 +2300,7 @@ function CalItem({item,onComplete,onReschedule,prio,onPrio}) {
   const [nd,setNd]=useState("");
   const [nt,setNt]=useState(null);
   return <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:item.isMontaj?"#F2EDF7":item.isDan?"#EAF0F6":C.surface,border:`1px solid ${item.isMontaj?"#8E75A8":item.isDan?"#5B7FA0":item.isRecurent?"#B9C6C0":C.border}`,borderLeft:item.isMontaj?"5px solid #8E75A8":item.isDan?"5px solid #5B7FA0":undefined,boxShadow:prio>=3?"inset 6px 0 0 #33444D":prio===2?"inset 4px 0 0 #33444D":prio===1?"inset 2px 0 0 #33444D":"none",marginBottom:6}}>
-    {item.isMontaj?<span title="Montaj" style={{width:15,textAlign:"center",fontSize:13,flexShrink:0}}>🔧</span>:<input type="checkbox" checked={false} onChange={onComplete} style={{cursor:"pointer",width:15,height:15,flexShrink:0}}/>}
+    {item.isInterviu?<span title="Interviu" style={{width:15,textAlign:"center",fontSize:13,flexShrink:0}}>☎</span>:item.isMontaj?<span title="Montaj" style={{width:15,textAlign:"center",fontSize:13,flexShrink:0}}>🔧</span>:<input type="checkbox" checked={false} onChange={onComplete} style={{cursor:"pointer",width:15,height:15,flexShrink:0}}/>}
     <div style={{flex:1}}>
       <div style={{fontSize:13,color:C.text,fontWeight:prio>=3?800:prio===2?700:400}}>{item.title}</div>
       <div style={{fontSize:11,color:C.textMuted}}>{item.isDan?"Sarcină Dan":item.source}{item.loc?` · ${item.loc}`:""}{item.time?` · ${item.time}`:""}</div>
@@ -2308,7 +2308,7 @@ function CalItem({item,onComplete,onReschedule,prio,onPrio}) {
     {onPrio&&<span title="Importanță (apasă pe stea; apasă din nou pe aceeași ca s-o scoți)" style={{display:"inline-flex",flexShrink:0,gap:0}}>
       {[1,2,3].map(n=><button key={n} onClick={()=>onPrio(prio===n?0:n)} style={{background:"none",border:"none",cursor:"pointer",padding:"0 1px",fontSize:19,lineHeight:1,color:(prio||0)>=n?"#33444D":"#B8C4C9"}}>{(prio||0)>=n?"★":"☆"}</button>)}
     </span>}
-    {!item.isRecurent&&(ed?
+    {!item.isRecurent&&!item.isInterviu&&(ed?
       <div style={{display:"flex",gap:4,alignItems:"center"}}>
         <input type="date" autoFocus defaultValue={item.date} onChange={e=>setNd(e.target.value)}
           style={{fontSize:12,border:`1px solid ${C.accent}`,padding:"3px 7px",background:C.surface,color:C.accent,outline:"none"}}/>
@@ -13025,6 +13025,96 @@ function PlanificareTabs({C,modul,setModul,vopsele,oferte}){
   </div>;
 }
 
+// ============ INTERVIURI CROITORIE (doar admin) — cheie zz_ => ascunsă pentru Nico/Dan/Radu; apare și în Calendar ============
+const IVK="zz_interviuri_croitorie_v1";
+const IV_STARI=["Programat","Interviu făcut","Angajat","Refuzat"];
+async function citesteInterviuri(){
+  const {data:r,error}=await sb.from("kreativo_data").select("value,version").eq("key",IVK).maybeSingle();
+  if(error) throw error;
+  if(r&&r.value){ const x=JSON.parse(r.value); return {lista:Array.isArray(x.lista)?x.lista:[],ver:r.version==null?0:r.version}; }
+  return {lista:[],ver:null};
+}
+function InterviuriCroitorie({C,onChange}){
+  const [lista,setLista]=useState([]);
+  const listaRef=useRef([]);
+  const verRef=useRef(null);
+  const [stare,setStare]=useState("incarc");
+  const [msg,setMsg]=useState("");
+  const [arataFinal,setArataFinal]=useState(true);
+  const aplica=(r)=>{ listaRef.current=r.lista; verRef.current=r.ver; setLista(r.lista); if(onChange) onChange(r.lista); };
+  const incarca=async()=>{ setStare("incarc"); try{ aplica(await citesteInterviuri()); setStare("ok"); }catch(e){ setStare("eroare"); setMsg("Nu pot citi lista din baza de date: "+(e&&e.message||e)); } };
+  useEffect(()=>{incarca();},[]);
+  const modifica=async(fn)=>{
+    try{
+      for(let k=0;k<3;k++){
+        const nou=JSON.parse(JSON.stringify(listaRef.current)); fn(nou);
+        const raw=JSON.stringify({v:1,lista:nou});
+        if(verRef.current===null){
+          const ins=await sb.from("kreativo_data").insert({key:IVK,value:raw}).select("version");
+          if(ins.error){ aplica(await citesteInterviuri()); continue; }
+          verRef.current=(ins.data&&ins.data[0]&&ins.data[0].version)||1;
+        }else{
+          const up=await sb.from("kreativo_data").update({value:raw}).eq("key",IVK).eq("version",verRef.current).select("version");
+          if(up.error) throw up.error;
+          if(!up.data||!up.data.length){ aplica(await citesteInterviuri()); continue; }
+          verRef.current=up.data[0].version;
+        }
+        listaRef.current=nou; setLista(nou); if(onChange) onChange(nou); setMsg(""); return true;
+      }
+      setMsg("NU s-a salvat (modificări simultane). Reîncarcă pagina și repetă."); return false;
+    }catch(e){ setMsg("NU s-a salvat: "+(e&&e.message||e)); return false; }
+  };
+  if(stare==="incarc") return <div style={{fontSize:13,color:C.textMuted}}>Se încarcă…</div>;
+  if(stare==="eroare") return <div><div style={{color:"#B04040",fontSize:13,marginBottom:10}}>{msg}</div><button onClick={incarca} style={{padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12}}>Reîncearcă</button></div>;
+  const adauga=()=>modifica(d=>{d.unshift({id:gid(),nume:"",tel:"",data:"",ora:"",obs:"",stare:"Programat"});});
+  const upd=(id,patch)=>modifica(d=>{const o=d.find(x=>x.id===id); if(o) Object.assign(o,patch);});
+  const sterge=(id)=>{ if(!window.confirm("Ștergi acest candidat?")) return; modifica(d=>{const i=d.findIndex(x=>x.id===id); if(i>=0) d.splice(i,1);}); };
+  const azi=tday();
+  const viit=lista.filter(x=>x.stare==="Programat"||!x.stare).slice().sort((a,b)=>(a.data||"9999").localeCompare(b.data||"9999")||(a.ora||"").localeCompare(b.ora||""));
+  const fin=lista.filter(x=>x.stare&&x.stare!=="Programat").slice().sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+  const card=(x)=>{
+    const trecut=x.stare==="Programat"&&x.data&&x.data<azi;
+    return <div key={x.id} style={{background:C.surface,border:`1px solid ${trecut?"#C4A3A0":C.border}`,padding:"10px 12px",marginBottom:8}}>
+      <div style={{display:"flex",gap:10,alignItems:"flex-end",flexWrap:"wrap",marginBottom:8}}>
+        <PlFld label="Nume" value={x.nume} ph="Nume candidat" onCommit={v=>upd(x.id,{nume:v.trim()})}/>
+        <div style={{display:"flex",flexDirection:"column",gap:2,flex:"0 0 170px"}}>
+          <PlFld label="Telefon" value={x.tel} ph="07xx xxx xxx" onCommit={v=>upd(x.id,{tel:v.trim()})}/>
+          {x.tel&&<a href={"tel:"+String(x.tel).replace(/[^\d+]/g,"")} style={{fontSize:11,color:C.accent,fontWeight:700,textDecoration:"none"}}>☎ sună</a>}
+        </div>
+        <PlFld label="Data interviului" w={140} type="date" value={x.data} onCommit={v=>upd(x.id,{data:v})}/>
+        <div style={{display:"flex",flexDirection:"column",gap:2}}><label style={{fontSize:10,color:C.textMuted,textTransform:"uppercase",letterSpacing:"0.05em"}}>Ora</label><Ora24 value={x.ora||""} onChange={v=>upd(x.id,{ora:v})} style={{fontSize:13,border:`1px solid ${C.border}`,background:C.surface,color:C.text,outline:"none",padding:"4px 4px"}}/></div>
+        <div style={{display:"flex",flexDirection:"column",gap:2}}><label style={{fontSize:10,color:C.textMuted,textTransform:"uppercase",letterSpacing:"0.05em"}}>Stare</label>
+          <select value={x.stare||"Programat"} onChange={e=>upd(x.id,{stare:e.target.value})} style={{fontSize:13,border:`1px solid ${C.border}`,padding:"5px 6px",background:C.surface,color:C.text,outline:"none"}}>{IV_STARI.map(s=><option key={s} value={s}>{s}</option>)}</select></div>
+        <button onClick={()=>sterge(x.id)} title="Șterge" style={{background:"none",border:"none",cursor:"pointer",color:C.textMuted,fontSize:18,padding:"0 4px"}}>×</button>
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:2}}>
+        <label style={{fontSize:10,color:C.textMuted,textTransform:"uppercase",letterSpacing:"0.05em"}}>Observații după interviu</label>
+        <IvObs value={x.obs} onCommit={v=>upd(x.id,{obs:v})} C={C}/>
+      </div>
+      {trecut&&<div style={{fontSize:11,color:C.danger,fontWeight:700,marginTop:6}}>data interviului a trecut — schimbă starea sau data</div>}
+    </div>;
+  };
+  return <div style={{maxWidth:900}}>
+    <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
+      <div style={{flex:1,fontSize:12,color:C.textMuted}}>Candidați pentru postul de croitorie. Data și ora interviului apar în Calendar. Lista e vizibilă doar pentru tine.</div>
+      <button onClick={adauga} style={{padding:"9px 16px",background:C.accent,color:"#fff",border:"none",cursor:"pointer",fontSize:13,fontWeight:600}}>+ Candidat</button>
+    </div>
+    {msg&&<div style={{fontSize:12,color:"#B04040",marginBottom:10}}>{msg}</div>}
+    <div style={{fontSize:12,fontWeight:700,color:C.accent,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:8}}>De intervievat ({viit.length})</div>
+    {viit.length===0&&<div style={{fontSize:13,color:C.textMuted,padding:"6px 0 14px"}}>Niciun interviu programat.</div>}
+    {viit.map(card)}
+    <div style={{marginTop:18}}>
+      <button onClick={()=>setArataFinal(v=>!v)} style={{background:"none",border:"none",color:C.textSub,cursor:"pointer",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",padding:0}}>{arataFinal?"▾":"▸"} Interviuri făcute ({fin.length})</button>
+      {arataFinal&&<div style={{marginTop:8}}>{fin.length===0&&<div style={{fontSize:13,color:C.textMuted}}>Nimic încă.</div>}{fin.map(card)}</div>}
+    </div>
+  </div>;
+}
+function IvObs({value,onCommit,C}){
+  const [v,setV]=useState(value||"");
+  useEffect(()=>{setV(value||"");},[value]);
+  return <textarea value={v} rows={3} placeholder="Impresii, experiență, pretenții, decizie…" onChange={e=>setV(e.target.value)} onBlur={()=>{if(v!==(value||""))onCommit(v);}} style={{fontSize:13,border:`1px solid ${C.border}`,padding:"6px 8px",background:C.surface,color:C.text,outline:"none",resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}/>;
+}
+
 // ============ TASKURILE MELE (sarcinile din fișele clienților alocate lui Nico / Dan) ============
 const taskuriAlocate=(clients,who)=>{
   const out=[];
@@ -14143,8 +14233,11 @@ function AppInner({authRole,authEmail,onLogout}) {
   const addPlanTask=()=>{if(!newPlan.trim()) return;const tm=tmrw();setPlanMaine(p=>({...p,[tm]:[...(p[tm]||[]),{id:gid(),text:newPlan.trim(),done:false}]}));setNewPlan("");};
   const delPlanTask=(dt,id)=>setPlanMaine(p=>({...p,[dt]:(p[dt]||[]).filter(t=>t.id!==id)}));
 
+  const [intCal,setIntCal]=useState([]);
+  useEffect(()=>{ if(authRole==="admin"&&loaded&&tab!=="interviuri") citesteInterviuri().then(r=>setIntCal(r.lista)).catch(()=>{}); },[loaded,tab]);
   function buildCal() {
     const items=[];
+    (intCal||[]).forEach(x=>{ if(x.data&&x.data>=tday()&&(x.stare==="Programat"||!x.stare)) items.push({date:x.data,time:x.ora||"",title:`Interviu croitorie — ${x.nume||"candidat"}`,source:"Interviu croitorie",isInterviu:true,loc:x.tel||"",id:`int-${x.id}`}); });
     data.events.forEach(e=>items.push({date:e.date,time:e.time||"",title:e.dan?`Dan · ${e.title}`:e.title,source:"Program",isDan:!!e.dan,loc:e.loc||"",eventId:e.id,id:e.id}));
     clients.forEach((c,ci)=>(c.tasks||[]).forEach((task,ti)=>{const date=(c.dates||[])[ti]||"";const taskTitle=typeof task==="object"?task.title:task;if(date&&!(c.done||[])[ti])items.push({date,time:(c.oraTask||[])[ti]||"",title:`${c.name} · ${taskTitle}`,source:"Client",clientName:c.name,ti,id:`${c.id}-${ti}`});}));
     proiecte.forEach((p,pi)=>(p.tasks||[]).forEach((task,ti)=>{const date=(p.dates||[])[ti]||"";if(date&&!(p.done||[])[ti])items.push({date,time:"",title:`${p.name} · ${task}`,source:"Personal",proiectName:p.name,ti,id:`pr-${p.id}-${ti}`});}));
@@ -14430,7 +14523,7 @@ function AppInner({authRole,authEmail,onLogout}) {
     {titlu:"Vânzări",items:[{id:"clients",l:"Clienți"},{id:"oferte",l:"Oferte"},{id:"cataloage",l:"Cataloage"},{id:"achizitii",l:"Achiziții"}]},
     {titlu:"Operațiuni",items:[{id:"motionblinds",l:"MotionBlinds"},{id:"nico",l:"Nico"},{id:"dan",l:"Dan"},{id:"tudor",l:"Radu",sub:[{id:"tudor",l:"Vopsele"},{id:"tudor_plan",l:"Planificare"}]},{id:"recurente",l:"Recurente"}]},
     {titlu:"Financiar",items:[{id:"contabilitate",l:"Contabilitate",sub:authRole==="admin"?[{id:"trezorerie",l:"Cash Flow"},{id:"facturiext",l:"Facturi externe"},{id:"uit",l:"Generare UIT"},{id:"poprire",l:"Poprire salariu"},{id:"impozit",l:"Impozit pe profit"}]:[{id:"trezorerie",l:"Cash Flow"}]},{id:"declaratii",l:"Declarații",sub:authRole==="admin"?[{id:"banca",l:"Bancă"},{id:"consumvop",l:"Consumuri vopsele"}]:[]}]},
-    {titlu:"Birou",items:[{id:"administrativ",l:"Administrativ"},{id:"marketing",l:"Marketing"},{id:"personal",l:"Personal"}]}
+    {titlu:"Birou",items:[{id:"administrativ",l:"Administrativ",sub:authRole==="admin"?[{id:"administrativ",l:"General"},{id:"interviuri",l:"Interviuri croitorie"}]:[]},{id:"marketing",l:"Marketing"},{id:"personal",l:"Personal"}]}
   ];
 
   const raduOnly=authRole==="radu"||(authRole==="admin"&&new URLSearchParams(window.location.search).get("radu")==="1");
@@ -15212,6 +15305,7 @@ function AppInner({authRole,authEmail,onLogout}) {
     {tab==="motionblinds"&&<TabMotionBlinds motoare={motoare} clients={clients} iesiri={iesiri} intrari={intrari} openModel={openModel} setOpenModel={setOpenModel} stocRamas={stocRamas} soldInitial={soldInitial} totalIntrat={totalIntrat} updStoc={updStoc} delMotorModel={delMotorModel} addMotorModel={addMotorModel} newMotorModel={newMotorModel} setNewMotorModel={setNewMotorModel} adaugaFactura={adaugaFactura} updPozitie={updPozitie} stergeFactura={stergeFactura} stergePozitie={stergePozitie} card={card} C={C} fmtD={fmtD} inp={inp} btnP={btnP}/>}
 
     {tab==="contabilitate"&&<div><div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:16,fontWeight:600}}>Contabilitate</div><SimpleTab section="contabilitate" ph="Adaugă sarcină..."/></div>}
+    {tab==="interviuri"&&authRole==="admin"&&<div><div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:16,fontWeight:600}}>Interviuri croitorie</div><InterviuriCroitorie C={C} onChange={setIntCal}/></div>}
     {tab==="administrativ"&&<div><div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:16,fontWeight:600}}>Administrativ</div><SimpleTab section="administrativ" ph="Adaugă sarcină..."/></div>}
     {tab==="marketing"&&<div><div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:16,fontWeight:600}}>Marketing</div><SimpleTab section="marketing" ph="Adaugă sarcină..."/></div>}
     {tab==="personal"&&<div>
