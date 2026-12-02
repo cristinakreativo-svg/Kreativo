@@ -13041,6 +13041,7 @@ function InterviuriCroitorie({C,onChange}){
   const [stare,setStare]=useState("incarc");
   const [msg,setMsg]=useState("");
   const [arataFinal,setArataFinal]=useState(true);
+  const [desch,setDesch]=useState({});
   const aplica=(r)=>{ listaRef.current=r.lista; verRef.current=r.ver; setLista(r.lista); if(onChange) onChange(r.lista); };
   const incarca=async()=>{ setStare("incarc"); try{ aplica(await citesteInterviuri()); setStare("ok"); }catch(e){ setStare("eroare"); setMsg("Nu pot citi lista din baza de date: "+(e&&e.message||e)); } };
   useEffect(()=>{incarca();},[]);
@@ -13066,7 +13067,7 @@ function InterviuriCroitorie({C,onChange}){
   };
   if(stare==="incarc") return <div style={{fontSize:13,color:C.textMuted}}>Se încarcă…</div>;
   if(stare==="eroare") return <div><div style={{color:"#B04040",fontSize:13,marginBottom:10}}>{msg}</div><button onClick={incarca} style={{padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12}}>Reîncearcă</button></div>;
-  const adauga=()=>modifica(d=>{d.unshift({id:gid(),nume:"",tel:"",data:"",ora:"",obs:"",stare:"Programat"});});
+  const adauga=()=>{const id=gid(); modifica(d=>{d.unshift({id,nume:"",tel:"",data:"",ora:"",obs:"",stare:"Programat"});}).then(ok=>{if(ok)setDesch(o=>({...o,[id]:true}));});};
   const upd=(id,patch)=>modifica(d=>{const o=d.find(x=>x.id===id); if(o) Object.assign(o,patch);});
   const sterge=(id)=>{ if(!window.confirm("Ștergi acest candidat?")) return; modifica(d=>{const i=d.findIndex(x=>x.id===id); if(i>=0) d.splice(i,1);}); };
   const azi=tday();
@@ -13094,18 +13095,29 @@ function InterviuriCroitorie({C,onChange}){
       {trecut&&<div style={{fontSize:11,color:C.danger,fontWeight:700,marginTop:6}}>data interviului a trecut — schimbă starea sau data</div>}
     </div>;
   };
+  const rand=(x)=>{
+    const open=!!desch[x.id];
+    return <div key={x.id} style={{marginBottom:open?10:3}}>
+      <div onClick={()=>setDesch(o=>({...o,[x.id]:!open}))} style={{display:"grid",gridTemplateColumns:"minmax(160px,1fr) 170px 24px",gap:10,alignItems:"center",padding:"9px 12px",background:C.surface,border:`1px solid ${open?C.accent:C.border}`,cursor:"pointer"}}>
+        <span style={{fontSize:14,fontWeight:700,color:x.nume?C.text:C.textMuted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{x.nume||"(fără nume)"}</span>
+        {x.tel?<a href={"tel:"+String(x.tel).replace(/[^\d+]/g,"")} onClick={e=>e.stopPropagation()} style={{fontSize:13,color:C.accent,textDecoration:"none",fontWeight:600}}>{x.tel}</a>:<span style={{fontSize:12,color:C.textMuted}}>—</span>}
+        <span style={{fontSize:12,color:C.textMuted,textAlign:"right"}}>{open?"▾":"▸"}</span>
+      </div>
+      {open&&card(x)}
+    </div>;
+  };
   return <div style={{maxWidth:900}}>
     <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
-      <div style={{flex:1,fontSize:12,color:C.textMuted}}>Candidați pentru postul de croitorie. Data și ora interviului apar în Calendar. Lista e vizibilă doar pentru tine.</div>
+      <div style={{flex:1,fontSize:12,color:C.textMuted}}>Candidați pentru postul de croitorie. Data și ora interviului apar în Calendar. Lista e vizibilă doar pentru tine. Apasă pe un rând ca să vezi data, ora, starea și observațiile.</div>
       <button onClick={adauga} style={{padding:"9px 16px",background:C.accent,color:"#fff",border:"none",cursor:"pointer",fontSize:13,fontWeight:600}}>+ Candidat</button>
     </div>
     {msg&&<div style={{fontSize:12,color:"#B04040",marginBottom:10}}>{msg}</div>}
     <div style={{fontSize:12,fontWeight:700,color:C.accent,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:8}}>De intervievat ({viit.length})</div>
     {viit.length===0&&<div style={{fontSize:13,color:C.textMuted,padding:"6px 0 14px"}}>Niciun interviu programat.</div>}
-    {viit.map(card)}
+    {viit.map(rand)}
     <div style={{marginTop:18}}>
       <button onClick={()=>setArataFinal(v=>!v)} style={{background:"none",border:"none",color:C.textSub,cursor:"pointer",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",padding:0}}>{arataFinal?"▾":"▸"} Interviuri făcute ({fin.length})</button>
-      {arataFinal&&<div style={{marginTop:8}}>{fin.length===0&&<div style={{fontSize:13,color:C.textMuted}}>Nimic încă.</div>}{fin.map(card)}</div>}
+      {arataFinal&&<div style={{marginTop:8}}>{fin.length===0&&<div style={{fontSize:13,color:C.textMuted}}>Nimic încă.</div>}{fin.map(rand)}</div>}
     </div>
   </div>;
 }
