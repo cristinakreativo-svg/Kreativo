@@ -3798,6 +3798,12 @@ function calcDistSine(d){
     const cB=cB0!==""?distNz(cB0):(cA0!==""?distNz(cA0):0);
     const Ll=lunga===1?l1:l2, Ls=lunga===1?l2:l1, cl=lunga===1?cA:cB, cs=lunga===1?cB:cA;
     res.l1=l1;res.l2=l2;res.lunga=lunga;res.Ll=Ll;res.Ls=Ls;res.cl=cl;res.cs=cs;res.cA=cA;res.cB=cB;
+    const P1=parseInt(d.p1,10), P2=parseInt(d.p2,10);
+    const pozOk=P1>=1&&P1<=4&&P2>=1&&P2<=4&&((P1+P2)%2===1);
+    res.pozOk=pozOk;
+    if(pozOk){ res.pl=lunga===1?P1:P2; res.ps=lunga===1?P2:P1; res.nL="peretele "+res.pl; res.nS="peretele "+res.ps; }
+    else { res.pl=1; res.ps=4; res.nL="latura "+lunga; res.nS="latura "+(lunga===1?2:1);
+      if((d.p1!==undefined&&d.p1!=="")||(d.p2!==undefined&&d.p2!=="")){ if(P1>=1&&P2>=1) errs.push("Pereții "+P1+" și "+P2+" nu sunt alăturați — un colț are doi pereți alăturați (ex. 1 și 2, 2 și 3, 3 și 4, 4 și 1)."); } }
     [["Perdea",o1],["Draperie",o2]].forEach(([nume,o])=>{
       const lung=Ll-cl-o-w, scurt=Ls-cs-o;
       res.layers.push({nume,off:o,lung,scurt,
@@ -3833,32 +3839,58 @@ function distSvgProfil(r,full){
   return s+`</svg>`;
 }
 function distSvgL(r){
-  const W=660, X0=84, Y0=80, vw=8, vo=[22,48];
-  const k=Math.min((W-X0-24)/Math.max(r.Ll,1), 470/Math.max(r.Ls,1));
-  const H=Math.max(Math.round(Y0+k*r.Ls+44), Y0+330);
+  const W=660, X0=84, Y0=100, vw=8, vo=[22,48];
+  const pl=r.pl, ps=r.ps, longIsH=(pl%2===1);
+  const hw=longIsH?pl:ps, vwn=longIsH?ps:pl;
+  const flipY=(hw===3), flipX=(vwn===2);
+  const Lh=longIsH?r.Ll:r.Ls, Lv=longIsH?r.Ls:r.Ll, ch=longIsH?r.cl:r.cs, cv=longIsH?r.cs:r.cl;
+  const k=Math.min((W-X0-24)/Math.max(Lh,1), 470/Math.max(Lv,1));
+  const H=Math.max(Math.round(Y0+k*Lv+58), Y0+344);
+  const xe=X0+k*Lh, ye=Y0+k*Lv;
+  const SX=X0-44+xe, SY=Y0-40+ye+30;
+  const rc=(x,y,w,h,at)=>`<rect x="${flipX?SX-x-w:x}" y="${flipY?SY-y-h:y}" width="${Math.max(w,1)}" height="${Math.max(h,1)}" ${at}/>`;
+  const fl={start:"end",end:"start",middle:"middle"};
+  const tx=(x,y,t,an,at)=>`<text x="${flipX?SX-x:x}" y="${flipY?SY-y:y}" text-anchor="${flipX?fl[an]:an}" ${at}>${t}</text>`;
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="font-family:sans-serif;display:block;">`;
   s+=`<defs><pattern id="hatchW" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="2"/></pattern></defs>`;
-  s+=`<text x="10" y="22" font-size="14" font-weight="700">Vedere de sus — colț (grosimile șinelor nu sunt la scară)</text>`;
-  const xe=X0+k*r.Ll, ye=Y0+k*r.Ls;
-  s+=`<rect x="${X0}" y="${Y0}" width="${k*r.Ll}" height="66" fill="#eee"/><rect x="${X0}" y="${Y0}" width="66" height="${k*r.Ls}" fill="#eee"/>`;
-  s+=`<rect x="${X0-16}" y="${Y0-16}" width="${xe-X0+16}" height="16" fill="url(#hatchW)" stroke="#000"/><rect x="${X0-16}" y="${Y0-16}" width="16" height="${ye-Y0+16}" fill="url(#hatchW)" stroke="#000"/>`;
-  s+=`<text x="${xe-4}" y="${Y0-22}" font-size="12" text-anchor="end">perete (hașurat)</text>`;
-  s+=`<text x="${(X0+xe)/2-50}" y="${Y0-24}" font-size="16" text-anchor="middle" font-weight="700">latura ${r.lunga} = ${distFmt(r.Ll)} cm (lungă)</text>`;
-  s+=`<text transform="translate(${X0-26},${(Y0+ye)/2}) rotate(-90)" font-size="16" text-anchor="middle" font-weight="700">latura ${r.lunga===1?2:1} = ${distFmt(r.Ls)} cm (scurtă)</text>`;
+  s+=`<text x="10" y="22" font-size="14" font-weight="700">Vedere de sus — colț</text>`;
+  if(r.pozOk){
+    const qx=244,qy=10,q=38;
+    const ln=(n,x1,y1,x2,y2)=>{const on=(n===hw||n===vwn);return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on?"#000":"#bbb"}" stroke-width="${on?5:1.5}"/>`;};
+    s+=ln(1,qx,qy,qx+q,qy)+ln(2,qx+q,qy,qx+q,qy+q)+ln(3,qx,qy+q,qx+q,qy+q)+ln(4,qx,qy,qx,qy+q);
+    const nb=(n,x,y)=>`<text x="${x}" y="${y}" font-size="11" text-anchor="middle" font-weight="${(n===hw||n===vwn)?700:400}" fill="${(n===hw||n===vwn)?"#000":"#888"}">${n}</text>`;
+    s+=nb(1,qx+q/2,qy+13)+nb(3,qx+q/2,qy+q-5)+nb(4,qx+8,qy+q/2+4)+nb(2,qx+q-8,qy+q/2+4);
+    s+=`<text x="${qx+q+8}" y="${qy+q/2+4}" font-size="10" fill="#666">numerotarea pereților (vedere de sus)</text>`;
+  }
+  s+=rc(X0,Y0,k*Lh,66,'fill="#eee"')+rc(X0,Y0,66,k*Lv,'fill="#eee"');
+  s+=rc(X0-16,Y0-16,xe-X0+16,16,'fill="url(#hatchW)" stroke="#000"')+rc(X0-16,Y0-16,16,ye-Y0+16,'fill="url(#hatchW)" stroke="#000"');
+  const nH=hw===pl||(!r.pozOk&&longIsH)?r.nL:r.nS, nV=longIsH?r.nS:r.nL;
+  const aX=flipX?SX-(xe-4):xe-4, aY=flipY?SY-Y0+32:Y0-22;
+  s+=`<text x="${aX}" y="${aY}" font-size="12" text-anchor="${flipX?"start":"end"}">perete (hașurat)</text>`;
+  const hX=flipX?SX-((X0+xe)/2-50):(X0+xe)/2-50, hY=flipY?SY-Y0+40:Y0-24;
+  s+=`<text x="${hX}" y="${hY}" font-size="16" text-anchor="middle" font-weight="700">${nH} = ${distFmt(Lh)} cm (${longIsH?"lung":"scurt"})</text>`;
+  const vx=flipX?SX-X0+42:X0-26, vy=flipY?SY-(Y0+ye)/2:(Y0+ye)/2;
+  s+=`<text transform="translate(${vx},${vy}) rotate(-90)" font-size="16" text-anchor="middle" font-weight="700">${nV} = ${distFmt(Lv)} cm (${longIsH?"scurt":"lung"})</text>`;
+  const bx=flipX?X0-30:X0+84, dy=flipY?-90:0;
+  const aw=flipX?(xe-100)-bx:xe-bx;
+  const nch=Math.max(...r.layers.map(L=>("Draperie — șina scurtă"+(r.pozOk?" ("+r.nS+")":"")+": "+distFmt(L.lung)+" cm").length));
+  const f1=Math.max(11,Math.min(17,Math.floor(aw/(nch*0.6)))), f2=Math.max(9,Math.min(13,Math.round(f1*0.77)));
   r.layers.forEach((L,i)=>{
     const v=vo[i], fill=i?"#8c8c8c":"#d4d4d4";
-    s+=`<rect x="${X0+v}" y="${Y0+v}" width="${vw}" height="${k*(r.Ls-r.cs)-v}" fill="${fill}" stroke="#000" stroke-width="1.8"/>`;
-    s+=`<rect x="${X0+v+vw}" y="${Y0+v}" width="${k*(r.Ll-r.cl)-v-vw}" height="${vw}" fill="${fill}" stroke="#000" stroke-width="1.8"/>`;
-    s+=`<text x="${X0+84}" y="${Y0+104+i*44}" font-size="17" font-weight="700">${L.nume} — șina lungă: ${distFmt(L.lung)} cm</text><text x="${X0+84}" y="${Y0+121+i*44}" font-size="13">${L.fLung}</text>`;
-    s+=`<text x="${X0+84}" y="${Y0+212+i*44}" font-size="17" font-weight="700">${L.nume} — șina scurtă: ${distFmt(L.scurt)} cm</text><text x="${X0+84}" y="${Y0+229+i*44}" font-size="13">${L.fScurt}</text>`;
+    s+=rc(X0+v,Y0+v+(longIsH?0:vw),vw,k*(Lv-cv)-v-(longIsH?0:vw),`fill="${fill}" stroke="#000" stroke-width="1.8"`);
+    s+=rc(X0+v+(longIsH?vw:0),Y0+v,k*(Lh-ch)-v-(longIsH?vw:0),vw,`fill="${fill}" stroke="#000" stroke-width="1.8"`);
+    const tag=r.pozOk?" ("+r.nL+")":"", tag2=r.pozOk?" ("+r.nS+")":"";
+    s+=`<text x="${bx}" y="${Y0+104+dy+i*44}" font-size="${f1}" font-weight="700">${L.nume} — șina lungă${tag}: ${distFmt(L.lung)} cm</text><text x="${bx}" y="${Y0+104+f1*1.05+dy+i*44}" font-size="${f2}">${L.fLung}</text>`;
+    s+=`<text x="${bx}" y="${Y0+212+dy+i*44}" font-size="${f1}" font-weight="700">${L.nume} — șina scurtă${tag2}: ${distFmt(L.scurt)} cm</text><text x="${bx}" y="${Y0+212+f1*1.05+dy+i*44}" font-size="${f2}">${L.fScurt}</text>`;
   });
-  s+=`<text x="${xe}" y="${Y0+84}" font-size="15" text-anchor="end">c = ${distFmt(r.cl)} cm la capăt</text>`;
-  s+=`<text x="${X0+8}" y="${ye+24}" font-size="15">c = ${distFmt(r.cs)} cm la capăt</text>`;
+  s+=tx(xe,Y0+84,"c = "+distFmt(ch)+" cm la capăt","end",'font-size="15"');
+  s+=tx(X0+8,ye+24,"c = "+distFmt(cv)+" cm la capăt","start",'font-size="15"');
+  s+=`<text x="10" y="${H-6}" font-size="11" fill="#666">grosimile șinelor nu sunt la scară</text>`;
   return s+`</svg>`;
 }
 function distSchitaHtml(d,r,cn){
   const esc=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  const tbl=r.tip==="L"?`<table style="border-collapse:collapse;font-size:13px;margin-top:6px;width:100%;"><tr style="background:#e6e6e6;"><th style="border:1px solid #444;padding:6px 10px;text-align:left;">Strat</th><th style="border:1px solid #444;padding:6px 10px;">Distanța de la perete</th><th style="border:1px solid #444;padding:6px 10px;">Șina lungă (latura ${r.lunga})</th><th style="border:1px solid #444;padding:6px 10px;">Șina scurtă (latura ${r.lunga===1?2:1})</th></tr>${r.layers.map(L=>`<tr><td style="border:1px solid #444;padding:6px 10px;font-weight:700;">${L.nume}</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;">${distFmt(L.off)} cm</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;font-weight:700;font-size:15px;">${distFmt(L.lung)} cm</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;font-weight:700;font-size:15px;">${distFmt(L.scurt)} cm</td></tr>`).join("")}</table>`:"";
+  const tbl=r.tip==="L"?`<table style="border-collapse:collapse;font-size:13px;margin-top:6px;width:100%;"><tr style="background:#e6e6e6;"><th style="border:1px solid #444;padding:6px 10px;text-align:left;">Strat</th><th style="border:1px solid #444;padding:6px 10px;">Distanța de la perete</th><th style="border:1px solid #444;padding:6px 10px;">Șina lungă (${r.nL})</th><th style="border:1px solid #444;padding:6px 10px;">Șina scurtă (${r.nS})</th></tr>${r.layers.map(L=>`<tr><td style="border:1px solid #444;padding:6px 10px;font-weight:700;">${L.nume}</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;">${distFmt(L.off)} cm</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;font-weight:700;font-size:15px;">${distFmt(L.lung)} cm</td><td style="border:1px solid #444;padding:6px 10px;text-align:center;font-weight:700;font-size:15px;">${distFmt(L.scurt)} cm</td></tr>`).join("")}</table>`:"";
   const txt=`<div style="font-size:13px;margin:4px 0;">Adâncime scafă <b>${distFmt(r.D)}</b> · geam → șina 1: <b>${distFmt(r.a)}</b> · lățime șină: <b>${distFmt(r.w)}</b> · între șine: <b>${distFmt(r.g)}</b> · rămas până la marginea scafei: <b>${distFmt(r.rest)}</b> cm</div>`;
   return `<div class="pgd" style="page:dist;page-break-after:always;break-after:page;">
     <div style="font-size:20px;font-weight:700;margin-bottom:2px;">${cn?esc(cn)+" — ":""}${esc(d.camera||"(fără cameră)")} — ${r.tip==="L"?"geam în L":"geam simplu"}</div>
@@ -3890,7 +3922,7 @@ function distVerifClient(cl,wins){
 function TabDistanteSine({C,clients,setClients,camereLista,setCamereLista,clientIdFixat}){
   const [clientId,setClientId]=React.useState(clientIdFixat||"");
   const [editId,setEditId]=React.useState(null);
-  const gol={camera:"",tip:"simplu",D:"",a:"",w:"",g:"5",l1:"",l2:"",lunga:"auto",cA:"",cB:"",nota:"",verifIds:[]};
+  const gol={camera:"",tip:"simplu",D:"",a:"",w:"",g:"5",l1:"",l2:"",p1:"",p2:"",lunga:"auto",cA:"",cB:"",nota:"",verifIds:[]};
   const [f,setF]=React.useState(gol);
   const selStyle={width:"100%",fontSize:13,border:`1px solid ${C.border}`,padding:"7px 10px",background:C.surface,outline:"none",boxSizing:"border-box"};
   const lbl={fontSize:10,color:C.muted||"#666",textTransform:"uppercase",letterSpacing:"0.06em",fontWeight:600,display:"block",marginBottom:3};
@@ -3931,6 +3963,14 @@ function TabDistanteSine({C,clients,setClients,camereLista,setCamereLista,client
     {f.tip==="L"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12,marginBottom:12}}>
       <div><label style={lbl}>Latura 1 (cm)</label><input value={f.l1} onChange={e=>set({l1:e.target.value})} inputMode="decimal" style={selStyle}/></div>
       <div><label style={lbl}>Latura 2 (cm)</label><input value={f.l2} onChange={e=>set({l2:e.target.value})} inputMode="decimal" style={selStyle}/></div>
+      <div><label style={lbl}>Latura 1 e pe peretele nr.</label>
+        <select value={f.p1||""} onChange={e=>{const v=e.target.value; set(f.p2&&v&&((parseInt(v,10)+parseInt(f.p2,10))%2===0)?{p1:v,p2:""}:{p1:v});}} style={selStyle}>
+          <option value="">— (ca înainte)</option>{["1","2","3","4"].map(n=><option key={n} value={n}>Peretele {n}</option>)}
+        </select></div>
+      <div><label style={lbl}>Latura 2 e pe peretele nr.</label>
+        <select value={f.p2||""} onChange={e=>set({p2:e.target.value})} style={selStyle}>
+          <option value="">— (ca înainte)</option>{["1","2","3","4"].filter(n=>!f.p1||((parseInt(n,10)+parseInt(f.p1,10))%2===1)).map(n=><option key={n} value={n}>Peretele {n}</option>)}
+        </select></div>
       <div><label style={lbl}>Latura lungă</label>
         <select value={f.lunga} onChange={e=>set({lunga:e.target.value})} style={selStyle}>
           <option value="auto">Automat ({r.lunga===2?"latura 2":"latura 1"})</option><option value="1">Latura 1</option><option value="2">Latura 2</option>
