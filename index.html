@@ -6543,6 +6543,9 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
   const [factMsg,setFactMsg]=React.useState("");
   const [afisEpuizate,setAfisEpuizate]=React.useState(true);
   const [openFact,setOpenFact]=React.useState(null);
+  // Reglaje de stoc (tab „Reglaje"): doar admin adaugă, Radu vede; nu se șterg (se anulează cu un reglaj opus)
+  const [rg,setRg]=React.useState({itemId:"",q:"",dir:"+",cant:"",data:vopAzi(),motiv:"",expl:""});
+  const [rgF,setRgF]=React.useState({luna:"",motiv:"",q:""});
   const mis=Array.isArray(miscari)?miscari:[];
   const inpS={padding:"7px 8px",border:`1px solid ${C.border}`,background:C.surface,color:C.text,fontSize:12,boxSizing:"border-box",fontFamily:"inherit",outline:"none",width:"100%"};
   const btn=(primary)=>({padding:"7px 14px",border:primary?"none":`1px solid ${C.border}`,background:primary?C.accent:"transparent",color:primary?"#fff":C.textSub,cursor:"pointer",fontSize:12,fontWeight:primary?600:400});
@@ -6610,8 +6613,8 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
     setMiscari(p=>[...(Array.isArray(p)?p:[]),{id:mid(),itemId,data:f.data||vopAzi(),tip:f.tip,doc:(f.doc||"").trim(),cant:semn,obs:(f.obs||"").trim()}]);
     return true;
   };
-  const stergeMiscare=(id)=>{ if(window.confirm("Ștergi această mișcare din fișa de magazie?")) setMiscari(p=>(Array.isArray(p)?p:[]).filter(m=>m.id!==id)); };
-  const tipLbl={initial:"Stoc inițial",intrare:"Intrare",iesire:"Ieșire",corectie:"Corecție"};
+  const stergeMiscare=(id)=>{ if((mis.find(m=>m.id===id)||{}).tip==="reglaj"){ alert("Reglajele nu se șterg. Anulează-l cu un reglaj în sens opus, ca să rămână istoricul."); return; } if(window.confirm("Ștergi această mișcare din fișa de magazie?")) setMiscari(p=>(Array.isArray(p)?p:[]).filter(m=>m.id!==id)); };
+  const tipLbl={initial:"Stoc inițial",intrare:"Intrare",iesire:"Ieșire",corectie:"Corecție",reglaj:"Reglaj"};
   const incarcaFactura=async(file)=>{
     setFactMsg("Se citește factura...");setFact(null);
     try{
@@ -6696,7 +6699,7 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
   const FormMiscare=({itemId,onDone})=>{
     const [f,setF]=React.useState({tip:"intrare",cant:"",data:vopAzi(),doc:"",obs:""});
     return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(110px,1fr))",gap:6,marginTop:8}}>
-      <select value={f.tip} onChange={e=>setF(p=>({...p,tip:e.target.value}))} style={inpS}><option value="intrare">Intrare</option><option value="iesire">Ieșire</option><option value="corectie">Corecție (+/−)</option></select>
+      <select value={f.tip} onChange={e=>setF(p=>({...p,tip:e.target.value}))} style={inpS}><option value="intrare">Intrare</option><option value="iesire">Ieșire</option></select>
       <input value={f.cant} onChange={e=>setF(p=>({...p,cant:e.target.value}))} placeholder="Cantitate (buc)" style={inpS}/>
       <input type="date" value={f.data} onChange={e=>setF(p=>({...p,data:e.target.value}))} style={inpS}/>
       <input value={f.doc} onChange={e=>setF(p=>({...p,doc:e.target.value}))} placeholder="Document (factură, client...)" style={inpS}/>
@@ -6715,7 +6718,7 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
         {ms.map(m=>{sold+=Number(m.cant)||0;return <div key={m.id} style={{display:"grid",gridTemplateColumns:"84px 90px 1fr 60px 60px 28px",gap:6,padding:"4px 0",borderTop:`1px solid ${C.border}`,alignItems:"center"}}>
           <div>{vopFmtData(m.data)}</div><div>{tipLbl[m.tip]||m.tip}</div><div>{m.doc||"—"}{m.obs?<span style={{color:C.textMuted}}> · {m.obs}</span>:null}</div>
           <div style={{textAlign:"right",color:m.cant<0?"#A04030":C.text}}>{m.cant>0?"+":""}{m.cant}</div><div style={{textAlign:"right",fontWeight:600}}>{sold}</div>
-          <button onClick={()=>stergeMiscare(m.id)} title="Șterge mișcarea" style={{border:"none",background:"transparent",cursor:"pointer",color:C.textMuted,fontSize:14}}>×</button>
+          {m.tip==="reglaj"?<span title="Reglajele nu se șterg" style={{color:C.textMuted,fontSize:11,textAlign:"center"}}>🔒</span>:<button onClick={()=>stergeMiscare(m.id)} title="Șterge mișcarea" style={{border:"none",background:"transparent",cursor:"pointer",color:C.textMuted,fontSize:14}}>×</button>}
         </div>;})}
       </div>}
       <FormMiscare itemId={x.id}/>
@@ -6730,6 +6733,7 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
   const factVal=facts.filter(f=>f.stare==="validata");
   const esteMarfa=view==="marfa";
   const esteFurn=view==="furn";
+  const esteReg=view==="reglaje";
   const [furnOpen,setFurnOpen]=React.useState(null);
   const comVop=(Array.isArray(comenziFurn)?comenziFurn:[]).filter(o=>o.tip==="aprovizionare"&&o.sursa==="vopsele");
   const comVopDeschisa=comVop.find(o=>o.id===furnOpen)||null;
@@ -6792,12 +6796,12 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
   const lblS={fontSize:10,textTransform:"uppercase",letterSpacing:"0.08em",color:C.textMuted};
   return <div>
     <div style={{display:"flex",gap:6,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
-      {[["marfa","Marfă de venit ("+factAst.length+")"],["comenzi","Comenzi active ("+cmdActive.length+")"],["finalizate","Comenzi finalizate ("+cmdFin.length+")"],["inventar","Inventar ("+nrInv+")"],["nomenclator","Nomenclator ("+lista.length+")"],...(setComenziFurn?[["furn","Comenzi furnizor ("+comVop.length+")"]]:[])].map(([id,l])=>
+      {[["marfa","Marfă de venit ("+factAst.length+")"],["comenzi","Comenzi active ("+cmdActive.length+")"],["finalizate","Comenzi finalizate ("+cmdFin.length+")"],["inventar","Inventar ("+nrInv+")"],["reglaje","Reglaje ("+mis.filter(m=>m.tip==="reglaj").length+")"],["nomenclator","Nomenclator ("+lista.length+")"],...(setComenziFurn?[["furn","Comenzi furnizor ("+comVop.length+")"]]:[])].map(([id,l])=>
         <button key={id} onClick={()=>{setView(id);setPanou(null);}} style={{padding:"7px 14px",border:`1px solid ${view===id?C.accent:(id==="marfa"&&factAst.length?"#C08A2A":C.border)}`,background:(id==="marfa"&&factAst.length&&view!==id)?"#8A5A00":"#33444D",color:"#fff",boxShadow:view===id?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:(view===id||(id==="marfa"&&factAst.length))?600:400}}>{l}</button>)}
       <div style={{flex:1}}/>
       {view==="marfa"&&<button onClick={()=>{setPanou(panou==="factura"?null:"factura");setFact(null);setFactMsg("");}} style={btn(panou==="factura")}>+ Încarcă factură Murali</button>}
       {view==="inventar"&&<button onClick={()=>setPanou(panou==="manual"?null:"manual")} style={btn(panou==="manual")}>+ Intrare / ieșire manuală</button>}
-      {!esteCmd&&!esteMarfa&&!esteFurn&&<div style={{fontSize:12,color:C.textSub,width:"100%",textAlign:"right"}}>{filtrat.length} produse{view==="inventar"?" · "+totalBuc+" bucăți":""}{nrNeg>0&&<span style={{color:"#B3261E",fontWeight:600}}> · {nrNeg} cu stoc negativ (roșu, în așteptare factură)</span>}{nrAcop>0&&<span style={{color:"#2F6B3A",fontWeight:600}}> · {nrAcop} acoperite de facturi pe drum (verde)</span>}{nrNeg>0&&view==="inventar"&&<button onClick={exportaNecesarVop} style={{marginLeft:12,fontSize:11,fontWeight:600,padding:"4px 10px",border:`1px solid ${C.accent}`,background:"transparent",color:C.accent,borderRadius:4,cursor:"pointer"}}>Necesar aprovizionare (Excel)</button>}{nrNeg>0&&view==="inventar"&&setComenziFurn&&<button onClick={trimiteInAprovizionare} style={{marginLeft:8,fontSize:11,fontWeight:600,padding:"4px 10px",border:"none",background:C.accent,color:"#fff",borderRadius:4,cursor:"pointer"}}>Trimite în aprovizionare</button>}{view==="inventar"&&<label style={{marginLeft:14,cursor:"pointer",color:C.text}}><input type="checkbox" checked={afisEpuizate} onChange={e=>setAfisEpuizate(e.target.checked)} style={{marginRight:6,verticalAlign:"middle"}}/>Arată și produsele epuizate (stoc 0, cu istoric): {nrEpuizate}</label>}</div>}
+      {!esteCmd&&!esteMarfa&&!esteFurn&&!esteReg&&<div style={{fontSize:12,color:C.textSub,width:"100%",textAlign:"right"}}>{filtrat.length} produse{view==="inventar"?" · "+totalBuc+" bucăți":""}{nrNeg>0&&<span style={{color:"#B3261E",fontWeight:600}}> · {nrNeg} cu stoc negativ (roșu, în așteptare factură)</span>}{nrAcop>0&&<span style={{color:"#2F6B3A",fontWeight:600}}> · {nrAcop} acoperite de facturi pe drum (verde)</span>}{nrNeg>0&&view==="inventar"&&<button onClick={exportaNecesarVop} style={{marginLeft:12,fontSize:11,fontWeight:600,padding:"4px 10px",border:`1px solid ${C.accent}`,background:"transparent",color:C.accent,borderRadius:4,cursor:"pointer"}}>Necesar aprovizionare (Excel)</button>}{nrNeg>0&&view==="inventar"&&setComenziFurn&&<button onClick={trimiteInAprovizionare} style={{marginLeft:8,fontSize:11,fontWeight:600,padding:"4px 10px",border:"none",background:C.accent,color:"#fff",borderRadius:4,cursor:"pointer"}}>Trimite în aprovizionare</button>}{view==="inventar"&&<label style={{marginLeft:14,cursor:"pointer",color:C.text}}><input type="checkbox" checked={afisEpuizate} onChange={e=>setAfisEpuizate(e.target.checked)} style={{marginRight:6,verticalAlign:"middle"}}/>Arată și produsele epuizate (stoc 0, cu istoric): {nrEpuizate}</label>}</div>}
     </div>
 
     {view==="marfa"&&panou==="factura"&&<div style={{border:`1px solid ${C.border}`,padding:14,marginBottom:14,background:C.surface}}>
@@ -6839,6 +6843,90 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
       {mf.itemId&&<FormMiscare itemId={mf.itemId} onDone={()=>setMf(p=>({...p,itemId:"",q:""}))}/>}
     </div>}
 
+    {esteReg&&(()=>{
+      const MOT=[["inventar","Inventar fizic (numărat pe raft)"],["deteriorat","Deteriorat / spart"],["greseala","Greșeală de înregistrare"],["livrare","Diferență la livrare"],["consum","Consum intern / mostră"],["altul","Altul"]];
+      const motLbl=Object.fromEntries(MOT);
+      const byId=Object.fromEntries(lista.map(x=>[x.id,x]));
+      // sold înainte/după, în ordine cronologică, pe fiecare produs
+      const sorted=mis.slice().sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.id).localeCompare(String(b.id)));
+      const run={}; const info={};
+      for(const m of sorted){ const b=run[m.itemId]||0; const a=b+(Number(m.cant)||0); run[m.itemId]=a; if(m.tip==="reglaj") info[m.id]={inainte:b,dupa:a}; }
+      const toate=mis.filter(m=>m.tip==="reglaj").sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.id).localeCompare(String(a.id)));
+      const luni=Array.from(new Set(toate.map(m=>String(m.data||"").slice(0,7)).filter(Boolean))).sort().reverse();
+      const fl=toate.filter(m=>{
+        if(rgF.luna&&String(m.data||"").slice(0,7)!==rgF.luna) return false;
+        if(rgF.motiv&&m.motiv!==rgF.motiv) return false;
+        if(rgF.q){ const x=byId[m.itemId]; const t=norm(x?numeProd(x):"")+" "+norm(m.explicatie||m.obs); if(!t.includes(norm(rgF.q.trim()))) return false; }
+        return true;
+      });
+      const totPlus=fl.reduce((t,m)=>t+(m.cant>0?m.cant:0),0), totMinus=fl.reduce((t,m)=>t+(m.cant<0?-m.cant:0),0);
+      const prodRez=lista.filter(x=>!rg.q||norm(numeProd(x)).includes(norm(rg.q.trim()))).sort((a,b)=>String(a.cod).localeCompare(String(b.cod),"ro",{numeric:true})).slice(0,80);
+      const prodSel=byId[rg.itemId];
+      const cN=parseFloat(String(rg.cant).replace(",","."));
+      const salveaza=()=>{
+        if(!prodSel){ alert("Alege produsul."); return; }
+        if(isNaN(cN)||cN<=0){ alert("Cantitatea trebuie să fie un număr pozitiv (semnul îl dă butonul + / −)."); return; }
+        if(!rg.motiv){ alert("Alege motivul."); return; }
+        if(!rg.expl.trim()){ alert("Explicația este obligatorie — scrie de ce faci reglajul."); return; }
+        const semn=rg.dir==="-"?-cN:cN; const dupa=(stocMap[prodSel.id]||0)+semn;
+        if(!window.confirm("Reglaj de stoc:\n"+numeProd(prodSel)+"\n"+(semn>0?"+":"")+semn+" buc ("+(stocMap[prodSel.id]||0)+" → "+dupa+")\nMotiv: "+motLbl[rg.motiv]+"\n\nReglajele nu se pot șterge (se anulează cu un reglaj opus). Salvezi?")) return;
+        setMiscari(p=>[...(Array.isArray(p)?p:[]),{id:mid(),itemId:prodSel.id,data:rg.data||vopAzi(),tip:"reglaj",doc:motLbl[rg.motiv],cant:semn,obs:rg.expl.trim(),motiv:rg.motiv,explicatie:rg.expl.trim()}]);
+        setRg(p=>({...p,itemId:"",q:"",cant:"",motiv:"",expl:""}));
+      };
+      const exporta=()=>{
+        const aoa=[["Data","Cod","Produs","Reglaj (buc)","Stoc înainte","Stoc după","Motiv","Explicație"],...fl.slice().reverse().map(m=>{const x=byId[m.itemId];const i=info[m.id]||{};return [vopFmtData(m.data),x?x.cod:"",x?numeProd(x):"(produs șters)",m.cant,i.inainte,i.dupa,motLbl[m.motiv]||m.doc||"",m.explicatie||m.obs||""];})];
+        const ws=XLSX.utils.aoa_to_sheet(aoa); ws["!cols"]=[{wch:11},{wch:8},{wch:44},{wch:12},{wch:11},{wch:10},{wch:30},{wch:60}];
+        const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Reglaje");
+        XLSX.writeFile(wb,"Reglaje_stoc_vopsele_"+new Date().toISOString().slice(0,10)+".xlsx");
+      };
+      return <div>
+        {!rolRadu&&<div style={{border:`1px solid ${C.border}`,padding:14,marginBottom:14,background:C.surface}}>
+          <div style={lblS}>Reglaj de stoc nou</div>
+          <input value={rg.q} onChange={e=>setRg(p=>({...p,q:e.target.value}))} placeholder="Caută produs (cod, denumire, bază...)" style={{...inpS,marginTop:8}}/>
+          <select value={rg.itemId} onChange={e=>setRg(p=>({...p,itemId:e.target.value}))} style={{...inpS,marginTop:6}}>
+            <option value="">— alege produsul —</option>
+            {prodRez.map(x=><option key={x.id} value={x.id}>{numeProd(x)} (stoc {x.stoc})</option>)}
+          </select>
+          <div style={{display:"flex",gap:8,marginTop:8,alignItems:"center",flexWrap:"wrap"}}>
+            <button type="button" onClick={()=>setRg(p=>({...p,dir:"+"}))} style={{padding:"8px 14px",fontSize:13,fontWeight:700,cursor:"pointer",border:`1px solid ${rg.dir==="+"?"#3A6A3A":C.border}`,background:rg.dir==="+"?"#3A6A3A":"transparent",color:rg.dir==="+"?"#fff":C.textSub}}>+ Adaug în stoc</button>
+            <button type="button" onClick={()=>setRg(p=>({...p,dir:"-"}))} style={{padding:"8px 14px",fontSize:13,fontWeight:700,cursor:"pointer",border:`1px solid ${rg.dir==="-"?"#A04030":C.border}`,background:rg.dir==="-"?"#A04030":"transparent",color:rg.dir==="-"?"#fff":C.textSub}}>− Scot din stoc</button>
+            <input value={rg.cant} onChange={e=>setRg(p=>({...p,cant:e.target.value}))} placeholder="Cantitate (buc)" style={{...inpS,width:130}}/>
+            <input type="date" value={rg.data} onChange={e=>setRg(p=>({...p,data:e.target.value}))} style={{...inpS,width:150}}/>
+            <select value={rg.motiv} onChange={e=>setRg(p=>({...p,motiv:e.target.value}))} style={{...inpS,width:260}}>
+              <option value="">— motiv —</option>
+              {MOT.map(([k,l])=><option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+          <textarea value={rg.expl} onChange={e=>setRg(p=>({...p,expl:e.target.value}))} rows={2} placeholder="Explicație (obligatoriu): ce s-a întâmplat, cine a numărat, ce factură/comandă e implicată..." style={{...inpS,marginTop:8,resize:"vertical"}}/>
+          <div style={{display:"flex",gap:10,alignItems:"center",marginTop:8,flexWrap:"wrap"}}>
+            <button onClick={salveaza} style={btn(true)}>Salvează reglajul</button>
+            {prodSel&&!isNaN(cN)&&cN>0&&<span style={{fontSize:12,color:C.textSub}}>Stoc {prodSel.stoc} → <b style={{color:C.text}}>{(stocMap[prodSel.id]||0)+(rg.dir==="-"?-cN:cN)}</b></span>}
+          </div>
+        </div>}
+        {rolRadu&&<div style={{fontSize:12,color:C.textMuted,marginBottom:10}}>Doar vizualizare — reglajele le face Cristina.</div>}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
+          <select value={rgF.luna} onChange={e=>setRgF(p=>({...p,luna:e.target.value}))} style={{...inpS,width:140}}><option value="">Toate lunile</option>{luni.map(l=><option key={l} value={l}>{l.slice(5)+"."+l.slice(0,4)}</option>)}</select>
+          <select value={rgF.motiv} onChange={e=>setRgF(p=>({...p,motiv:e.target.value}))} style={{...inpS,width:240}}><option value="">Toate motivele</option>{MOT.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+          <input value={rgF.q} onChange={e=>setRgF(p=>({...p,q:e.target.value}))} placeholder="Caută produs / explicație" style={{...inpS,width:220}}/>
+          <div style={{flex:1}}/>
+          <span style={{fontSize:12,color:C.textSub}}>{fl.length} reglaje · <b style={{color:"#3A6A3A"}}>+{totPlus}</b> adăugate · <b style={{color:"#A04030"}}>−{totMinus}</b> scoase</span>
+          {fl.length>0&&<button onClick={exporta} style={btn(false)}>Export Excel</button>}
+        </div>
+        {fl.length===0&&<div style={{padding:"18px 0",fontSize:13,color:C.textMuted}}>Niciun reglaj{toate.length?" pentru filtrul ales":" încă"}.</div>}
+        {fl.map(m=>{const x=byId[m.itemId];const i=info[m.id]||{};return <div key={m.id} style={{display:"grid",gridTemplateColumns:"84px 1fr 70px 110px",gap:10,padding:"9px 12px",background:C.surface,border:`1px solid ${C.border}`,marginBottom:4,alignItems:"start"}}>
+          <div style={{fontSize:12,color:C.textSub}}>{vopFmtData(m.data)}</div>
+          <div>
+            <div style={{fontSize:13,fontWeight:600,color:C.text}}>{x?numeProd(x):"(produs șters)"}</div>
+            <div style={{fontSize:11,color:C.accent,fontWeight:600,marginTop:2}}>{motLbl[m.motiv]||m.doc||""}</div>
+            <div style={{fontSize:12,color:C.textSub,marginTop:2}}>{m.explicatie||m.obs||""}</div>
+          </div>
+          <div style={{fontSize:15,fontWeight:700,textAlign:"right",color:m.cant<0?"#A04030":"#3A6A3A"}}>{m.cant>0?"+":""}{m.cant}</div>
+          <div style={{fontSize:11,color:C.textMuted,textAlign:"right"}}>stoc {i.inainte} → <b style={{color:C.text}}>{i.dupa}</b></div>
+        </div>;})}
+        <div style={{marginTop:10,fontSize:11,color:C.textMuted}}>Reglajele nu se șterg. Dacă ai greșit, fă un reglaj în sens opus cu explicația „anulare reglaj din {"{data}"}". Stoc înainte/după e calculat în ordinea cronologică a mișcărilor produsului.</div>
+      </div>;
+    })()}
+
     {esteFurn&&<div>
       {comVopDeschisa?<ComandaAprovizionareEditor o={comVopDeschisa} setComenzi={setComenziFurn} setClients={()=>{}} C={C} onBack={()=>setFurnOpen(null)}/>:<div>
         <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:12}}>Comenzi furnizor vopsele · {comVop.length}</div>
@@ -6867,7 +6955,7 @@ function VopseleStoc({items,setItems,miscari,setMiscari,comenzi,setComenzi,rolRa
       {factAst.map(renderFactura)}
       {factVal.length>0&&<div style={{marginTop:20}}><div style={{...lblS,marginBottom:8}}>Facturi validate ({factVal.length})</div>{factVal.map(renderFactura)}</div>}
     </div>}
-    {!esteCmd&&!esteMarfa&&!esteFurn&&<div>
+    {!esteCmd&&!esteMarfa&&!esteFurn&&!esteReg&&<div>
     <div style={{overflowX:"auto"}}>
     <div style={{minWidth:790,width:"fit-content",maxWidth:"100%"}}>
       <div style={{display:"grid",gridTemplateColumns:grid,gap:8,padding:"6px 8px 2px",...lblS}}>
@@ -12512,6 +12600,149 @@ function popEstimeaza(ang,net){
   return n>=600?null:{luni:n,pana:luna};
 }
 
+const INCK="zz_incasari_lunare_v1"; // cheie ascunsă pentru Nico/Dan (prefix zz_), folosită doar de sub-tabul Contabilitate → Încasări lunare
+function IncasariLunareTab({C}){
+  const [data,setData]=React.useState(null);
+  const [ver,setVer]=React.useState(null); // null = cheia nu există încă
+  const [stare,setStare]=React.useState("incarc");
+  const [msg,setMsg]=React.useState("");
+  const azi=new Date(); const lunaCurenta=azi.getFullYear()+"-"+String(azi.getMonth()+1).padStart(2,"0");
+  const [fd,setFd]=React.useState({client:"",valoare:"",data:"",luna:lunaCurenta,obs:""});
+  const [anF,setAnF]=React.useState(String(azi.getFullYear()));
+  const [editId,setEditId]=React.useState(null);
+  const [ed,setEd]=React.useState(null);
+  const [deschise,setDeschise]=React.useState({});
+  const fmtN=(n)=>Number(n).toLocaleString("ro-RO",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const nr=(v)=>{ const x=parseFloat(String(v==null?"":v).replace(/\s/g,"").replace(",",".")); return isNaN(x)?null:x; };
+  const fmtD=(d)=>{ if(!d) return ""; const p=String(d).split("-"); return p.length===3?p[2]+"."+p[1]+"."+p[0]:d; };
+  const lunaNume=(l)=>{ const M=["Ianuarie","Februarie","Martie","Aprilie","Mai","Iunie","Iulie","August","Septembrie","Octombrie","Noiembrie","Decembrie"]; const p=String(l).split("-"); return p.length===2?M[(+p[1])-1]+" "+p[0]:l; };
+  const incarca=async()=>{
+    setStare("incarc");
+    try{
+      const {data:r,error}=await sb.from("kreativo_data").select("value,version").eq("key",INCK).maybeSingle();
+      if(error) throw error;
+      if(r&&r.value){ const v=JSON.parse(r.value); setData(v&&Array.isArray(v.rows)?v:{v:1,rows:[]}); setVer(r.version==null?0:r.version); }
+      else{ setData({v:1,rows:[]}); setVer(null); }
+      setStare("ok");
+    }catch(e){ setStare("eroare"); setMsg("Nu pot citi datele din baza de date: "+(e&&e.message||e)); }
+  };
+  React.useEffect(()=>{ incarca(); },[]);
+  const salveaza=async(nou)=>{
+    try{
+      const raw=JSON.stringify(nou);
+      if(ver===null){
+        const ins=await sb.from("kreativo_data").insert({key:INCK,value:raw}).select("version");
+        if(ins.error) throw ins.error;
+        setVer((ins.data&&ins.data[0]&&ins.data[0].version)||1);
+      }else{
+        const up=await sb.from("kreativo_data").update({value:raw}).eq("key",INCK).eq("version",ver).select("version");
+        if(up.error) throw up.error;
+        if(!up.data||!up.data.length){ setMsg("Datele au fost modificate în altă fereastră — NU s-a salvat nimic. Am reîncărcat versiunea din baza de date; repetă operația."); await incarca(); return false; }
+        setVer(up.data[0].version);
+      }
+      setData(nou); setMsg("✓ Salvat în baza de date."); return true;
+    }catch(e){ setMsg("NU s-a salvat: "+(e&&e.message||e)); return false; }
+  };
+  if(stare==="incarc") return <div style={{fontSize:13,color:C.textMuted}}>Se încarcă…</div>;
+  if(stare==="eroare") return <div><div style={{color:"#B04040",fontSize:13,marginBottom:10}}>{msg}</div><button onClick={incarca} style={{padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12}}>Reîncearcă</button></div>;
+  const rows=data.rows||[];
+  const inp={padding:"7px 8px",border:`1px solid ${C.border}`,background:C.bg,color:C.text,fontSize:13,fontFamily:"inherit",boxSizing:"border-box"};
+  const btn=(p)=>({padding:"7px 14px",border:p?"none":`1px solid ${C.border}`,background:p?C.accent:"transparent",color:p?"#fff":C.textSub,cursor:"pointer",fontSize:12,fontWeight:p?600:400});
+  const lblS={fontSize:10,textTransform:"uppercase",letterSpacing:"0.08em",color:C.textMuted,marginBottom:3};
+  const gidp=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+  // luna rândului: din dată dacă există, altfel cea aleasă
+  const lunaDin=(dt,lunaAleasa)=>dt&&/^\d{4}-\d{2}-\d{2}$/.test(dt)?dt.slice(0,7):lunaAleasa;
+  const adauga=async()=>{
+    const v=nr(fd.valoare);
+    if(!fd.client.trim()){ alert("Scrie numele clientului."); return; }
+    if(v===null||v===0){ alert("Valoarea trebuie să fie un număr (lei)."); return; }
+    const luna=lunaDin(fd.data,fd.luna);
+    if(!/^\d{4}-\d{2}$/.test(luna||"")){ alert("Alege luna (sau completează data)."); return; }
+    const rand={id:gidp(),client:fd.client.trim(),valoare:v,data:fd.data||"",luna,obs:fd.obs.trim()};
+    if(await salveaza({...data,rows:[...rows,rand]})){ setFd(p=>({...p,client:"",valoare:"",data:"",obs:""})); setAnF(luna.slice(0,4)); }
+  };
+  const salveazaEdit=async()=>{
+    const v=nr(ed.valoare);
+    if(!ed.client.trim()||v===null||v===0){ alert("Completează clientul și o valoare validă."); return; }
+    const luna=lunaDin(ed.data,ed.luna);
+    if(!/^\d{4}-\d{2}$/.test(luna||"")){ alert("Alege luna (sau completează data)."); return; }
+    if(await salveaza({...data,rows:rows.map(r=>r.id===editId?{...r,client:ed.client.trim(),valoare:v,data:ed.data||"",luna,obs:(ed.obs||"").trim()}:r)})){ setEditId(null); setEd(null); }
+  };
+  const sterge=async(r)=>{ if(!window.confirm("Ștergi încasarea „"+r.client+"” de "+fmtN(r.valoare)+" lei? Nu poate fi recuperată.")) return; await salveaza({...data,rows:rows.filter(x=>x.id!==r.id)}); };
+  const ani=Array.from(new Set([String(azi.getFullYear()),...rows.map(r=>String(r.luna).slice(0,4))])).sort().reverse();
+  const deAn=rows.filter(r=>String(r.luna).slice(0,4)===anF);
+  const luni=Array.from(new Set(deAn.map(r=>r.luna))).sort().reverse();
+  const totAn=deAn.reduce((t,r)=>t+(Number(r.valoare)||0),0);
+  const ordRand=(a,b)=>(a.data?0:1)-(b.data?0:1)||String(a.data).localeCompare(String(b.data))||String(a.client).localeCompare(String(b.client),"ro");
+  const exporta=()=>{
+    const aoa=[["Luna","Data","Client","Valoare (lei)","Observații"]];
+    luni.slice().sort().forEach(l=>{
+      const L=deAn.filter(r=>r.luna===l).sort(ordRand);
+      L.forEach(r=>aoa.push([lunaNume(l),r.data?fmtD(r.data):"(fără dată)",r.client,r.valoare,r.obs||""]));
+      aoa.push(["Total "+lunaNume(l),"","",L.reduce((t,r)=>t+(Number(r.valoare)||0),0),""]);
+    });
+    aoa.push(["TOTAL "+anF,"","",totAn,""]);
+    const ws=XLSX.utils.aoa_to_sheet(aoa); ws["!cols"]=[{wch:22},{wch:13},{wch:36},{wch:14},{wch:40}];
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Încasări "+anF);
+    XLSX.writeFile(wb,"Incasari_lunare_"+anF+".xlsx");
+  };
+  const campRand=(r)=>editId===r.id&&ed?<div key={r.id} style={{display:"grid",gridTemplateColumns:"1.6fr 110px 150px 150px 1.2fr auto",gap:6,padding:"8px 10px",background:C.accentLight,borderBottom:`1px solid ${C.border}`,alignItems:"center"}}>
+      <input value={ed.client} onChange={e=>setEd(p=>({...p,client:e.target.value}))} style={inp}/>
+      <input value={ed.valoare} onChange={e=>setEd(p=>({...p,valoare:e.target.value}))} style={inp}/>
+      <input type="date" value={ed.data} onChange={e=>setEd(p=>({...p,data:e.target.value}))} style={inp}/>
+      <input type="month" value={ed.data?ed.data.slice(0,7):ed.luna} disabled={!!ed.data} onChange={e=>setEd(p=>({...p,luna:e.target.value}))} style={{...inp,opacity:ed.data?0.5:1}} title={ed.data?"Luna se ia din dată":"Luna în care o numeri"}/>
+      <input value={ed.obs||""} onChange={e=>setEd(p=>({...p,obs:e.target.value}))} placeholder="Observații" style={inp}/>
+      <span style={{display:"flex",gap:6}}><button onClick={salveazaEdit} style={btn(true)}>Salvează</button><button onClick={()=>{setEditId(null);setEd(null);}} style={btn(false)}>Renunță</button></span>
+    </div>
+    :<div key={r.id} style={{display:"grid",gridTemplateColumns:"1.6fr 110px 150px 150px 1.2fr auto",gap:6,padding:"8px 10px",borderBottom:`1px solid ${C.border}`,alignItems:"center",fontSize:13,color:C.text}}>
+      <div style={{fontWeight:600}}>{r.client}</div>
+      <div style={{textAlign:"right",fontWeight:600,color:r.valoare<0?"#A04030":C.text}}>{fmtN(r.valoare)}</div>
+      <div style={{color:r.data?C.textSub:C.textMuted,fontSize:12}}>{r.data?fmtD(r.data):"— fără dată —"}</div>
+      <div style={{color:C.textMuted,fontSize:12}}>{lunaNume(r.luna)}</div>
+      <div style={{color:C.textSub,fontSize:12}}>{r.obs||""}</div>
+      <span style={{display:"flex",gap:6}}><button onClick={()=>{setEditId(r.id);setEd({client:r.client,valoare:String(r.valoare).replace(".",","),data:r.data||"",luna:r.luna,obs:r.obs||""});}} style={{...btn(false),padding:"4px 10px"}}>Editează</button><button onClick={()=>sterge(r)} title="Șterge" style={{border:"none",background:"transparent",cursor:"pointer",color:C.textMuted,fontSize:15}}>🗑</button></span>
+    </div>;
+  return <div>
+    <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:14}}>Încasări lunare</div>
+    <div style={{border:`1px solid ${C.border}`,padding:14,marginBottom:16,background:C.surface}}>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,alignItems:"end"}}>
+        <div style={{gridColumn:"span 2"}}><div style={lblS}>Client</div><input value={fd.client} onChange={e=>setFd(p=>({...p,client:e.target.value}))} placeholder="Nume client" style={{...inp,width:"100%"}}/></div>
+        <div><div style={lblS}>Valoare (lei)</div><input value={fd.valoare} onChange={e=>setFd(p=>({...p,valoare:e.target.value}))} placeholder="0,00" style={{...inp,width:"100%"}}/></div>
+        <div><div style={lblS}>Data (opțional)</div><input type="date" value={fd.data} onChange={e=>setFd(p=>({...p,data:e.target.value}))} style={{...inp,width:"100%"}}/></div>
+        <div><div style={lblS}>Luna{fd.data?" (din dată)":""}</div><input type="month" value={fd.data?fd.data.slice(0,7):fd.luna} disabled={!!fd.data} onChange={e=>setFd(p=>({...p,luna:e.target.value}))} style={{...inp,width:"100%",opacity:fd.data?0.5:1}}/></div>
+        <div style={{gridColumn:"span 2"}}><div style={lblS}>Observații (opțional)</div><input value={fd.obs} onChange={e=>setFd(p=>({...p,obs:e.target.value}))} placeholder="nr. factură / proformă..." style={{...inp,width:"100%"}}/></div>
+        <div><button onClick={adauga} style={{...btn(true),width:"100%",padding:"9px 14px"}}>+ Adaugă încasarea</button></div>
+      </div>
+      <div style={{fontSize:11,color:C.textMuted,marginTop:8}}>Fără dată: rândul intră în luna aleasă și apare „fără dată". Cu dată: luna se ia automat din ea.</div>
+    </div>
+    {msg&&<div style={{fontSize:12,marginBottom:10,color:msg.startsWith("✓")?"#3A6A3A":"#B04040"}}>{msg}</div>}
+    <div style={{display:"flex",gap:10,alignItems:"center",marginBottom:12,flexWrap:"wrap"}}>
+      <select value={anF} onChange={e=>setAnF(e.target.value)} style={{...inp,width:110}}>{ani.map(a=><option key={a} value={a}>{a}</option>)}</select>
+      <span style={{fontSize:13,color:C.textSub}}>{deAn.length} încasări · total <b style={{color:C.text}}>{fmtN(totAn)} lei</b></span>
+      <div style={{flex:1}}/>
+      {deAn.length>0&&<button onClick={exporta} style={btn(false)}>Export Excel {anF}</button>}
+    </div>
+    {luni.length===0&&<div style={{padding:"18px 0",fontSize:13,color:C.textMuted}}>Nicio încasare în {anF}.</div>}
+    {luni.map((l,i)=>{
+      const L=deAn.filter(r=>r.luna===l).sort(ordRand);
+      const tot=L.reduce((t,r)=>t+(Number(r.valoare)||0),0);
+      const deschis=deschise[l]!==undefined?deschise[l]:(l===lunaCurenta||i===0);
+      return <div key={l} style={{border:`1px solid ${C.border}`,marginBottom:10,background:C.surface}}>
+        <div onClick={()=>setDeschise(p=>({...p,[l]:!deschis}))} style={{display:"flex",alignItems:"center",gap:12,padding:"11px 14px",cursor:"pointer",background:C.bg}}>
+          <span style={{fontSize:14,fontWeight:700,color:C.text,flex:1}}>{deschis?"▾":"▸"} {lunaNume(l)}</span>
+          <span style={{fontSize:12,color:C.textMuted}}>{L.length} încasări</span>
+          <span style={{fontSize:15,fontWeight:700,color:"#2A6A2A"}}>{fmtN(tot)} lei</span>
+        </div>
+        {deschis&&<div>
+          <div style={{display:"grid",gridTemplateColumns:"1.6fr 110px 150px 150px 1.2fr auto",gap:6,padding:"6px 10px",borderBottom:`1px solid ${C.border}`}}>
+            {["Client","Valoare","Data","Luna","Observații",""].map((h,j)=><div key={j} style={{fontSize:10,fontWeight:600,color:C.textMuted,textTransform:"uppercase",letterSpacing:"0.06em",textAlign:j===1?"right":"left"}}>{h}</div>)}
+          </div>
+          {L.map(campRand)}
+        </div>}
+      </div>;
+    })}
+  </div>;
+}
 function PoprireTab({C}){
   const [data,setData]=React.useState(null);
   const [ver,setVer]=React.useState(null); // null = cheia nu există încă în baza de date
@@ -14872,7 +15103,7 @@ function AppInner({authRole,authEmail,onLogout}) {
     {titlu:"Zilnic",items:[{id:"focus",l:"Focus"},{id:"review",l:"Review & Plan"},{id:"calendar",l:"Calendar"}]},
     {titlu:"Vânzări",items:[{id:"clients",l:"Clienți"},{id:"oferte",l:"Oferte"},{id:"cataloage",l:"Cataloage"},{id:"achizitii",l:"Achiziții"}]},
     {titlu:"Operațiuni",items:[{id:"motionblinds",l:"MotionBlinds"},{id:"nico",l:"Nico"},{id:"dan",l:"Dan"},{id:"tudor",l:"Radu",sub:[{id:"tudor",l:"Vopsele"},{id:"tudor_plan",l:"Planificare"}]},{id:"recurente",l:"Recurente"}]},
-    {titlu:"Financiar",items:[{id:"contabilitate",l:"Contabilitate",sub:authRole==="admin"?[{id:"trezorerie",l:"Cash Flow"},{id:"facturiext",l:"Facturi externe"},{id:"uit",l:"Generare UIT"},{id:"poprire",l:"Poprire salariu"},{id:"impozit",l:"Impozit pe profit"}]:[{id:"trezorerie",l:"Cash Flow"}]},{id:"declaratii",l:"Declarații",sub:authRole==="admin"?[{id:"banca",l:"Bancă"},{id:"consumvop",l:"Consumuri vopsele"}]:[]}]},
+    {titlu:"Financiar",items:[{id:"contabilitate",l:"Contabilitate",sub:authRole==="admin"?[{id:"trezorerie",l:"Cash Flow"},{id:"facturiext",l:"Facturi externe"},{id:"incasarilunare",l:"Încasări lunare"},{id:"uit",l:"Generare UIT"},{id:"poprire",l:"Poprire salariu"},{id:"impozit",l:"Impozit pe profit"}]:[{id:"trezorerie",l:"Cash Flow"}]},{id:"declaratii",l:"Declarații",sub:authRole==="admin"?[{id:"banca",l:"Bancă"},{id:"consumvop",l:"Consumuri vopsele"}]:[]}]},
     {titlu:"Birou",items:[{id:"administrativ",l:"Administrativ",sub:authRole==="admin"?[{id:"administrativ",l:"General"},{id:"interviuri",l:"Interviuri croitorie"}]:[]},{id:"marketing",l:"Marketing"},{id:"personal",l:"Personal"}]}
   ];
 
@@ -15771,6 +16002,7 @@ function AppInner({authRole,authEmail,onLogout}) {
     {tab==="uit"&&authRole==="admin"&&<div style={{maxWidth:1000}}><UitTab C={C}/></div>}
     {tab==="poprire"&&authRole==="admin"&&<div style={{maxWidth:1100}}><PoprireTab C={C}/></div>}
     {tab==="facturiext"&&authRole==="admin"&&<div style={{maxWidth:1000}}><FacturiExterneTab C={C}/></div>}
+    {tab==="incasarilunare"&&authRole==="admin"&&<div style={{maxWidth:1100}}><IncasariLunareTab C={C}/></div>}
     {tab==="impozit"&&authRole==="admin"&&<ImpozitProfitTab C={C}/>}
     {tab==="trezorerie"&&<CashFlowTab trezorerie={trezorerie} setTrezorerie={setTrezorerie} bilete={bilete} setBilete={setBilete} furnizoriLista={furnizoriLista} setFurnizoriLista={setFurnizoriLista} C={C} card={card} inp={inp} btnP={btnP} btnS={btnS} row={row} fmtD={fmtD} tday={tday} gid={gid} daysTo={daysTo}/> }
 
