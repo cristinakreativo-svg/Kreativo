@@ -12141,9 +12141,19 @@ function bancaTransartRows(objs){
   const hasCont=g(objs[0],"cont")!==undefined;
   const num=(x)=>{const n=typeof x==="number"?x:parseFloat(String(x||"0").replace(/\./g,"").replace(",","."));return isNaN(n)?0:n;};
   const out=[];
+  // Decontări de avans (DAFF): reclasificări 4091↔401 care pe 5121 dau efect net 0 — se ignoră doar cât timp soldul documentului e 0,00
+  const esteDaff=(o)=>/^daff$/i.test(String(g(o,"tipdoc")||"").trim())||/^decontare avans/i.test(String(g(o,"explicatii")||"").trim());
+  const daffSold=new Map();
+  for(const o of objs){
+    if(!esteDaff(o)) continue;
+    if(hasCont&&!/^5121/.test(String(g(o,"cont")||"").trim())) continue;
+    const gk=String(g(o,"tipdoc")||"")+"|"+String(g(o,"numardoc")||"")+"|"+String(g(o,"nrnota")||"");
+    daffSold.set(gk,(daffSold.get(gk)||0)+num(g(o,"sumad"))-num(g(o,"sumac")));
+  }
   for(const o of objs){
     const iso=bancaIsoAny(g(o,"dataic")); if(!iso) continue;
     if(hasCont&&!/^5121/.test(String(g(o,"cont")||"").trim())) continue; // rândurile-oglindă (cont 5191 etc.) se ignoră
+    if(esteDaff(o)){ const gk=String(g(o,"tipdoc")||"")+"|"+String(g(o,"numardoc")||"")+"|"+String(g(o,"nrnota")||""); if(Math.abs(daffSold.get(gk)||0)<0.005) continue; }
     let dd=num(g(o,"sumad")), cc=num(g(o,"sumac"));
     if(cc<0){ dd+=-cc; cc=0; } // credit negativ (stornare) = debit; efectul net pe 5121 rămâne identic
     if(dd<0){ cc+=-dd; dd=0; }
