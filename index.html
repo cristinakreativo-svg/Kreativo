@@ -9741,6 +9741,64 @@ function ListaTaiereRulouri({clients,setClients,C}){
 // Citește doar cfg.parts deja salvate (cantitățile sunt deja înmulțite cu "Cantitate") — nu modifică nimic.
 const RULOU_PARTKIND=(()=>{ const m={}; (RULOU_DATA.parts||[]).forEach(p=>{ const q=String(p.qf||""); const k=m[p.a]||(m[p.a]={profil:false,ml:false});
   if(/(Bottombar|Lprofile|Frontprofile|MountingProfile|Sideprofile|Bottomprofile|TubeLength|Fabric)/.test(q)) k.profil=true; if(q.includes("conv_partslist")) k.ml=true; }); return m; })();
+function RuloutiDeExecutat({clients,C}){
+  const [sel,setSel]=React.useState({});
+  const [filtru,setFiltru]=React.useState("");
+  const esc=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const grupuri=[];
+  (clients||[]).forEach(cl=>{
+    if(cl.stadiu==="finalizat") return;
+    const l=(cl.configuratiiRulou||[]).filter(cfg=>!cfg.produs);
+    if(l.length) grupuri.push({cl,l});
+  });
+  grupuri.sort((a,b)=>String(a.cl.name||"").localeCompare(String(b.cl.name||""),"ro"));
+  const f=filtru.trim().toLowerCase();
+  const vizibile=grupuri.filter(g=>!f||String(g.cl.name||"").toLowerCase().includes(f));
+  const key=(cl,cfg)=>cl.id+"|"+cfg.id;
+  const toate=[]; vizibile.forEach(g=>g.l.forEach(cfg=>toate.push({cl:g.cl,cfg})));
+  const nrSel=toate.filter(x=>sel[key(x.cl,x.cfg)]).length;
+  const setMulti=(arr,v)=>setSel(o=>{ const n={...o}; arr.forEach(x=>{ n[key(x.cl,x.cfg)]=v; }); return n; });
+  const printeaza=()=>{
+    const alese=toate.filter(x=>sel[key(x.cl,x.cfg)]);
+    if(!alese.length){ alert("Nu ai selectat niciun rulou."); return; }
+    const corp=alese.map((x,i)=>{
+      const h=buildRulouPrintHtml({...x.cfg,clientName:x.cl.name});
+      const b=h.replace(/^[\s\S]*?<body[^>]*>/i,"").replace(/<\/body>[\s\S]*$/i,"");
+      return `<div style="font-family:sans-serif;padding:20px;${i<alese.length-1?"page-break-after:always;":""}">${b}</div>`;
+    }).join("");
+    printHtmlDoc(`<html><head><title>Rulouri de executat</title></head><body style="margin:0">${corp}</body></html>`);
+  };
+  const btn={padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12};
+  return <div>
+    <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>Rulouri de executat — clienți nefinalizați</div>
+    <div style={{fontSize:12,color:C.textSub,marginBottom:12}}>Rulourile bifate ca produse nu apar aici. Selectează ce vrei să printezi, fiecare rulou iese pe pagina lui.</div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
+      <input value={filtru} onChange={e=>setFiltru(e.target.value)} placeholder="Caută client…" style={{padding:"7px 10px",border:`1px solid ${C.border}`,background:"transparent",color:C.text,fontSize:12,minWidth:180}}/>
+      <button style={btn} onClick={()=>setMulti(toate,true)}>Selectează tot</button>
+      <button style={btn} onClick={()=>setMulti(toate,false)}>Deselectează tot</button>
+      <button style={{...btn,background:"#33444D",color:"#fff",border:"1px solid #33444D",fontWeight:600,opacity:nrSel?1:0.5}} onClick={printeaza}>Printează selecția ({nrSel})</button>
+    </div>
+    {!vizibile.length&&<div style={{color:C.textSub,fontSize:13}}>Nu există rulouri de executat.</div>}
+    {vizibile.map(g=>{
+      const toateG=g.l.map(cfg=>({cl:g.cl,cfg}));
+      const nrG=toateG.filter(x=>sel[key(x.cl,x.cfg)]).length;
+      return <div key={g.cl.id} style={{border:`1px solid ${C.border}`,marginBottom:10}}>
+        <label style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:"rgba(0,0,0,0.04)",cursor:"pointer",fontSize:13,fontWeight:600,color:C.text}}>
+          <input type="checkbox" checked={nrG===toateG.length} onChange={e=>setMulti(toateG,e.target.checked)}/>
+          {g.cl.name||"(fără nume)"} <span style={{fontWeight:400,color:C.textSub,fontSize:12}}>· {toateG.length} {toateG.length===1?"rulou":"rulouri"}</span>
+        </label>
+        {g.l.map(cfg=>{
+          const inp=cfg.input||{}; const k=key(g.cl,cfg);
+          return <label key={cfg.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 12px 6px 34px",borderTop:`1px solid ${C.border}`,cursor:"pointer",fontSize:12,color:C.text}}>
+            <input type="checkbox" checked={!!sel[k]} onChange={e=>setSel(o=>({...o,[k]:e.target.checked}))}/>
+            <span style={{fontWeight:600}}>{cfg.camera||"—"}</span>
+            <span style={{color:C.textSub}}>{inp.width}×{inp.height} mm{inp.tube?" · "+inp.tube:""}{cfg.result2?" · Day & Night":""}{(Number(cfg.qty)||Number(inp.quantity)||1)>1?" · ×"+(Number(cfg.qty)||Number(inp.quantity)):""}</span>
+          </label>;
+        })}
+      </div>;
+    })}
+  </div>;
+}
 function ListaComponente({clients,C,mod}){
   const esteRulou=mod==="rulou";
   const [incProfile,setIncProfile]=React.useState(false);
@@ -15315,6 +15373,7 @@ function AppInner({authRole,authEmail,onLogout}) {
         <button onClick={()=>setDanView("cfggalerie")} style={{padding:"7px 14px",border:`1px solid ${danView==="cfggalerie"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="cfggalerie"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="cfggalerie"?500:400}}>Configurator galerie</button>
         <button onClick={()=>setDanView("taiere")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiere"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiere"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiere"?500:400}}>Listă tăiere materiale</button>
         <button onClick={()=>setDanView("taiereprofil")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiereprofil"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiereprofil"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiereprofil"?500:400}}>Listă tăiere profile</button>
+        <button onClick={()=>setDanView("execRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="execRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="execRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="execRulouri"?500:400}}>Rulouri de executat</button>
         <button onClick={()=>setDanView("compRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="compRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compRulouri"?500:400}}>Componente rulouri</button>
         <button onClick={()=>setDanView("compSine")} style={{padding:"7px 14px",border:`1px solid ${danView==="compSine"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compSine"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compSine"?500:400}}>Componente șine</button>
         <button onClick={()=>setDanView("dist")} style={{padding:"7px 14px",border:`1px solid ${danView==="dist"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="dist"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="dist"?500:400}}>Distanțe șine</button>
@@ -15326,7 +15385,7 @@ function AppInner({authRole,authEmail,onLogout}) {
       danView==="cfgroman"?<TabConfiguratorRoman C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista} pendingEditCfg={pendingEditCfg} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente}/>:
       danView==="taiere"?<ListaTaiereRulouri clients={clients} setClients={setClients} C={C}/>:
       danView==="taiereprofil"?<ListaTaiereProfile clients={clients} setClients={setClients} C={C}/>:
-      danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
+      danView==="execRulouri"?<RuloutiDeExecutat clients={clients} C={C}/>:danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
       danView==="compSine"?<ListaComponente clients={clients} C={C} mod="sina"/>:
       danView==="dist"?<TabDistanteSine C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfggalerie"?<TabConfiguratorGalerie C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
@@ -15988,6 +16047,7 @@ function AppInner({authRole,authEmail,onLogout}) {
         <button onClick={()=>setDanView("cfggalerie")} style={{padding:"7px 14px",border:`1px solid ${danView==="cfggalerie"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="cfggalerie"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="cfggalerie"?500:400}}>Configurator galerie</button>
         <button onClick={()=>setDanView("taiere")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiere"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiere"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiere"?500:400}}>Listă tăiere materiale</button>
         <button onClick={()=>setDanView("taiereprofil")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiereprofil"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiereprofil"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiereprofil"?500:400}}>Listă tăiere profile</button>
+        <button onClick={()=>setDanView("execRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="execRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="execRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="execRulouri"?500:400}}>Rulouri de executat</button>
         <button onClick={()=>setDanView("compRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="compRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compRulouri"?500:400}}>Componente rulouri</button>
         <button onClick={()=>setDanView("compSine")} style={{padding:"7px 14px",border:`1px solid ${danView==="compSine"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compSine"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compSine"?500:400}}>Componente șine</button>
         <button onClick={()=>setDanView("dist")} style={{padding:"7px 14px",border:`1px solid ${danView==="dist"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="dist"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="dist"?500:400}}>Distanțe șine</button>
@@ -15997,7 +16057,7 @@ function AppInner({authRole,authEmail,onLogout}) {
       danView==="cfgrulou"?<TabConfiguratorRulou C={C} clients={clients} setClients={setClients} savedMateriale={rulouMateriale} setSavedMateriale={setRulouMateriale} camereLista={camereLista} setCamereLista={setCamereLista} pendingEditCfg={pendingEditCfg} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente}/>:
       danView==="taiere"?<ListaTaiereRulouri clients={clients} setClients={setClients} C={C}/>:
       danView==="taiereprofil"?<ListaTaiereProfile clients={clients} setClients={setClients} C={C}/>:
-      danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
+      danView==="execRulouri"?<RuloutiDeExecutat clients={clients} C={C}/>:danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
       danView==="compSine"?<ListaComponente clients={clients} C={C} mod="sina"/>:
       danView==="dist"?<TabDistanteSine C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfggalerie"?<TabConfiguratorGalerie C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
