@@ -908,7 +908,7 @@ function buildRulouPrintHtml(cfg){
       const dsc=(o)=>[RULOU_CTRL_LABELS[o.control]||o.control, o.mech, ...(o.mechOptions||[])].filter(Boolean).map(e).join(", ");
       return `<p style="background:#f4f2ee;padding:8px 12px;border:1px solid #999"><b>DAY &amp; NIGHT — 2 rulouri diferite</b><br/>
       <b>Rulou 1:</b> ${dsc(i1)} · tub ${e(i1.tube)} · parte ${i1.side==="Left"?"stânga":"dreapta"} · țesătură ${e(mat(i1))}${i1.fabricCoulisse?" ("+e(i1.fabricCoulisse)+", "+e(i1.fabricMl)+" ml)":""}<br/>
-      <b>Rulou 2:</b> ${dsc(r2)} · tub ${e(r2.tube)} · parte ${r2.side==="Left"?"stânga":"dreapta"} · țesătură ${e(mat(r2))}${r2.fabricCoulisse?" ("+e(r2.fabricCoulisse)+", "+e(r2.fabricMl)+" ml)":""}</p>`; })():""}
+      <b>Rulou 2:</b> ${dsc(r2)} · tub ${e(r2.tube)} · parte ${r2.side==="Left"?"stânga":"dreapta"} · țesătură ${e(mat(r2))}${r2.fabricCoulisse?" ("+e(r2.fabricCoulisse)+", "+e(r2.fabricMl)+" ml)":""}${r2.btb!==undefined&&r2.btb?" · contragreutate "+e(r2.btb)+(r2.btbManual?" (manual, "+e(r2.btbManualColor||"culoare nespecificată")+")":(r2.btbColor?" — "+e(r2.btbColor):"")):""}</p>`; })():""}
     <p><b>Rezultat calcul${cfg.result2?" — rulou 1":""}:</b> Tub tăiat: ${cfg.result.tubeL}mm · Lățime stofă: ${cfg.result.fabricW}mm · Înălțime stofă: ${cfg.result.fabricH}mm · Contragreutate: ${cfg.result.btbL}mm · Diametru rulou: ${cfg.result.rolDiam}mm</p>
     ${cfg.result2?`<p><b>Rezultat calcul — rulou 2:</b> Cod: ${cfg.result2.code}<br/>Tub tăiat: ${cfg.result2.tubeL}mm · Lățime stofă: ${cfg.result2.fabricW}mm · Înălțime stofă: ${cfg.result2.fabricH}mm · Contragreutate: ${cfg.result2.btbL}mm · Diametru rulou: ${cfg.result2.rolDiam}mm</p>`:""}
     <table style="border-collapse:collapse;width:100%;margin-top:14px;">
@@ -1906,6 +1906,13 @@ function tagTask(task) {
 
 const gid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
 const tday=()=>{const f=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Bucharest",year:"numeric",month:"2-digit",day:"2-digit"});return f.format(new Date());};
+// Montaj pe mai multe zile: dataMontaj = prima zi, dataMontajSfarsit (opțional) = ultima zi, inclusiv. Fără sfârșit = o singură zi (ca înainte).
+const montajIso=(d)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const montajZile=(c)=>{ const st=c&&c.dataMontaj; if(!st) return []; const en=c.dataMontajSfarsit; if(!en||en<=st) return [st];
+  const out=[]; const d=new Date(st+"T12:00:00"); for(let i=0;i<31;i++){ const k=montajIso(d); out.push(k); if(k>=en) break; d.setDate(d.getDate()+1); } return out; };
+const montajZiNume=(iso)=>["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"][new Date(iso+"T12:00:00").getDay()];
+const montajDataText=(c)=>{ const z=montajZile(c); if(!z.length) return ""; const f=(k)=>montajZiNume(k)+" "+k.split("-").reverse().join(".");
+  return z.length>1?f(z[0])+" – "+f(z[z.length-1])+" ("+z.length+" zile)":f(z[0]); };
 const dateToKey=(d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 
 const TIPURI_RULOU=[["rulou acționare lanț","Rulou acționare lanț"],["rulou electric","Rulou electric"],["rulou acționare lanț casetat","Rulou acționare lanț casetat"],["rulou electric casetat","Rulou electric casetat"]];
@@ -4074,8 +4081,7 @@ function buildCentralizatorMontajHtml(client0,opts){
   const centr=!!o0.centr;
   const esc=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   const cfgs=client.configuratiiSina||[];
-  const zn=client.dataMontaj?["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"][new Date(client.dataMontaj+"T12:00:00").getDay()]:"";
-  const dt=client.dataMontaj?zn+" "+client.dataMontaj.split("-").reverse().join(".")+(client.oraMontaj?", ora "+client.oraMontaj:""):"";
+  const dt=client.dataMontaj?montajDataText(client)+(client.oraMontaj?", ora "+client.oraMontaj+(montajZile(client).length>1?" (prima zi)":""):""):"";
   const totalBuc=cfgs.reduce((a,c)=>a+(Number(c.input&&c.input.quantity)||1),0);
   const grupe=(()=>{ const m=new Map();
     cfgs.forEach(c=>{ const q=Number(c.input&&c.input.quantity)||1;
@@ -9731,6 +9737,90 @@ function ListaTaiereRulouri({clients,setClients,C}){
   </div>;
 }
 
+// ---------- Liste de componente pentru producție (rulouri / șine), detaliate pe client, cu total pe fiecare componentă ----------
+// Citește doar cfg.parts deja salvate (cantitățile sunt deja înmulțite cu "Cantitate") — nu modifică nimic.
+const RULOU_PARTKIND=(()=>{ const m={}; (RULOU_DATA.parts||[]).forEach(p=>{ const q=String(p.qf||""); const k=m[p.a]||(m[p.a]={profil:false,ml:false});
+  if(/(Bottombar|Lprofile|Frontprofile|MountingProfile|Sideprofile|Bottomprofile|TubeLength|Fabric)/.test(q)) k.profil=true; if(q.includes("conv_partslist")) k.ml=true; }); return m; })();
+function ListaComponente({clients,C,mod}){
+  const esteRulou=mod==="rulou";
+  const [incProfile,setIncProfile]=React.useState(false);
+  const [doarTot,setDoarTot]=React.useState(false);
+  const [ascProd,setAscProd]=React.useState(false);
+  const fmtQ=(n)=>{ const r=Math.round(n*100)/100; return String(r).replace(".",","); };
+  const grup=new Map(); let nrCfg=0; const clientiSet=new Set();
+  (clients||[]).forEach(cl=>{
+    if(esteRulou && cl.stadiu==="finalizat") return;
+    const cfgs=esteRulou?(cl.configuratiiRulou||[]):(cl.configuratiiSina||[]);
+    cfgs.forEach(cfg=>{
+      if(!esteRulou && cfg.produs) return;
+      if(esteRulou && ascProd && cfg.produs) return;
+      nrCfg+=(Number(cfg.qty)||Number(cfg.input&&cfg.input.quantity)||1); clientiSet.add(cl.id);
+      (cfg.parts||[]).forEach(p=>{
+        const cod=esteRulou?p.article:p.code; const q=Number(p.qty)||0; if(!cod||!q) return;
+        let unit="buc", profil=false;
+        if(esteRulou){ if(/metri liniari țesătură/.test(p.desc||"")) return; const k=RULOU_PARTKIND[cod]; if(k){ profil=k.profil; if(k.ml) unit="ml"; } }
+        else { if(/^CC1001/.test(cod)) profil=true; if(cod==="CC1002") unit="m"; }
+        if(profil&&!incProfile) return;
+        let g=grup.get(cod); if(!g){ g={cod,desc:(p.desc||"")+(p.colour?" ("+p.colour+")":""),unit,total:0,clienti:new Map()}; grup.set(cod,g); }
+        g.total+=q;
+        let c=g.clienti.get(cl.id); if(!c){ c={nume:cl.name||"(fără nume)",q:0,camere:new Map()}; g.clienti.set(cl.id,c); }
+        c.q+=q; const cam=cfg.camera||"—"; c.camere.set(cam,(c.camere.get(cam)||0)+q);
+      });
+    });
+  });
+  const lista=[...grup.values()].sort((a,b)=>String(a.cod).localeCompare(String(b.cod),"ro",{numeric:true}));
+  const titlu=esteRulou?"Componente rulouri — clienți nefinalizați":"Componente șine — neprodus";
+  const nume=(x)=>x.nume;
+  const exporta=()=>{
+    if(!lista.length){ alert("Nu e nimic de exportat."); return; }
+    const t=[["Cod","Denumire","UM","Total"],...lista.map(g=>[g.cod,g.desc,g.unit,Math.round(g.total*100)/100])];
+    const d=[["Cod","Denumire","Client","Camere","Cantitate","UM"]];
+    lista.forEach(g=>{ [...g.clienti.values()].sort((a,b)=>nume(a).localeCompare(nume(b),"ro")).forEach(c=>d.push([g.cod,g.desc,c.nume,[...c.camere.entries()].map(([k,v])=>k+(c.camere.size>1?" ×"+fmtQ(v):"")).join(", "),Math.round(c.q*100)/100,g.unit])); d.push([g.cod,g.desc,"TOTAL","",Math.round(g.total*100)/100,g.unit]); });
+    const w1=XLSX.utils.aoa_to_sheet(t); w1["!cols"]=[{wch:20},{wch:48},{wch:6},{wch:10}];
+    const w2=XLSX.utils.aoa_to_sheet(d); w2["!cols"]=[{wch:20},{wch:44},{wch:28},{wch:34},{wch:10},{wch:6}];
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,w1,"Totaluri"); XLSX.utils.book_append_sheet(wb,w2,"Pe clienți");
+    XLSX.writeFile(wb,(esteRulou?"Componente_rulouri_":"Componente_sine_")+tday()+".xlsx");
+  };
+  const printeaza=()=>{
+    const esc=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    const corp=lista.map(g=>`<table style="width:100%;border-collapse:collapse;margin:0 0 12px;page-break-inside:avoid"><thead><tr><th colspan="2" style="text-align:left;background:#eee;padding:5px 8px;border:1px solid #999">${esc(g.cod)} — ${esc(g.desc)}</th></tr></thead><tbody>`+
+      (doarTot?"":[...g.clienti.values()].sort((a,b)=>nume(a).localeCompare(nume(b),"ro")).map(c=>`<tr><td style="padding:3px 8px;border:1px solid #ccc">${esc(c.nume)}${c.camere.size?` <span style="color:#777;font-size:11px">· ${esc([...c.camere.keys()].join(", "))}</span>`:""}</td><td style="padding:3px 8px;border:1px solid #ccc;text-align:right;width:90px">${fmtQ(c.q)} ${g.unit}</td></tr>`).join(""))+
+      `<tr><td style="padding:4px 8px;border:1px solid #999;font-weight:700;text-align:right">TOTAL</td><td style="padding:4px 8px;border:1px solid #999;font-weight:700;text-align:right">${fmtQ(g.total)} ${g.unit}</td></tr></tbody></table>`).join("");
+    printHtmlDoc(`<html><head><title>${esc(titlu)}</title></head><body style="font-family:sans-serif;padding:18px;color:#111;font-size:13px"><h2 style="margin:0 0 4px">${esc(titlu)}</h2><div style="color:#666;margin-bottom:12px">${esc(fmtD(tday()))} · ${nrCfg} buc. · ${clientiSet.size} clienți${incProfile?"":" · fără bare și profile"}</div>${corp}</body></html>`);
+  };
+  const chk=(l,v,f)=><label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:C.textSub,cursor:"pointer"}}><input type="checkbox" checked={v} onChange={e=>f(e.target.checked)}/>{l}</label>;
+  const btn={padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12};
+  return <div>
+    <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>{titlu}</div>
+    <div style={{fontSize:12,color:C.textMuted,marginBottom:10}}>{esteRulou?"Toate componentele din configurațiile rulourilor clienților care nu sunt finalizați":"Toate componentele din configurațiile de șine care nu sunt marcate ca produse"}{incProfile?"":", fără bare și profile (tuburi, contragreutăți, profile laterale"+(esteRulou?"":", șina")+") — acelea sunt în „Listă tăiere profile”"}. Cantitățile sunt cele din configurații, deja înmulțite cu numărul de bucăți.</div>
+    <div style={{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
+      {chk("Include și barele / profilele",incProfile,setIncProfile)}
+      {chk("Doar totaluri",doarTot,setDoarTot)}
+      {esteRulou&&chk("Ascunde rulourile marcate deja produse",ascProd,setAscProd)}
+      <div style={{flex:1}}/>
+      <span style={{fontSize:12,color:C.textSub}}>{nrCfg} buc. · {clientiSet.size} clienți · {lista.length} componente</span>
+      <button onClick={printeaza} style={btn}>Printează</button>
+      <button onClick={exporta} style={btn}>Export Excel</button>
+    </div>
+    {lista.length===0&&<div style={{padding:"18px 0",fontSize:13,color:C.textMuted}}>Nicio componentă de listat.</div>}
+    {doarTot&&lista.length>0&&<div style={{border:`1px solid ${C.border}`,background:C.surface}}>
+      {lista.map(g=><div key={g.cod} style={{display:"flex",gap:10,padding:"7px 12px",borderBottom:`1px solid ${C.border}`,fontSize:13,alignItems:"baseline"}}>
+        <span style={{fontWeight:600,color:C.accent,minWidth:130}}>{g.cod}</span><span style={{flex:1,color:C.text}}>{g.desc}</span>
+        <span style={{fontWeight:700,color:C.text}}>{fmtQ(g.total)} {g.unit}</span></div>)}
+    </div>}
+    {!doarTot&&lista.map(g=><div key={g.cod} style={{border:`1px solid ${C.border}`,background:C.surface,marginBottom:10}}>
+      <div style={{display:"flex",gap:10,padding:"9px 12px",background:C.bg,borderBottom:`1px solid ${C.border}`,alignItems:"baseline"}}>
+        <span style={{fontWeight:700,color:C.accent}}>{g.cod}</span><span style={{flex:1,fontSize:13,color:C.text}}>{g.desc}</span></div>
+      {[...g.clienti.values()].sort((a,b)=>nume(a).localeCompare(nume(b),"ro")).map(c=><div key={c.nume} style={{display:"flex",gap:10,padding:"5px 12px",fontSize:12.5,borderBottom:`1px solid ${C.border}`}}>
+        <span style={{flex:1,color:C.text}}>{c.nume}{c.camere.size>0&&<span style={{color:C.textMuted,fontSize:11}}> · {[...c.camere.entries()].map(([k,v])=>k+(c.camere.size>1?" ×"+fmtQ(v):"")).join(", ")}</span>}</span>
+        <span style={{fontWeight:600,color:C.text,minWidth:70,textAlign:"right"}}>{fmtQ(c.q)} {g.unit}</span></div>)}
+      <div style={{display:"flex",gap:10,padding:"7px 12px",background:C.accentLight}}>
+        <span style={{flex:1,textAlign:"right",fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",color:C.accent}}>Total</span>
+        <span style={{fontWeight:700,fontSize:14,color:C.text,minWidth:70,textAlign:"right"}}>{fmtQ(g.total)} {g.unit}</span></div>
+    </div>)}
+  </div>;
+}
+
 function ListaTaiereProfile({clients,setClients,C}){
   const toggleTaiat=(clientId,arrKey,cfgId)=>{
     setClients(p=>p.map(c=>c.id!==clientId?c:{...c,[arrKey]:(c[arrKey]||[]).map(x=>x.id!==cfgId?x:{...x,produs:true})}));
@@ -9784,8 +9874,9 @@ function ListaTaiereProfile({clients,setClients,C}){
       if(cfg.result2 && cfg.input.rulou2){
         rows.push({categorie:"Rulou", tip:"Tub rulou 2 (Day & Night)", lungime:cfg.result2.tubeL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
           detalii:cfg.input.rulou2.tube, cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-tu2", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
-        if(cfg.input.btb){
-          rows.push({categorie:"Contragreutate", tip:`Contragreutate rulou 2 ${cfg.input.btbManual?(cfg.input.btbManualColor||"culoare nespecificată")+" — ":""}${cfg.input.btb}${!cfg.input.btbManual&&cfg.input.btbColor?" — "+cfg.input.btbColor:""}`,
+        const bs=(cfg.input.rulou2.btb!==undefined)?cfg.input.rulou2:cfg.input;
+        if(bs.btb){
+          rows.push({categorie:"Contragreutate", tip:`Contragreutate rulou 2 ${bs.btbManual?(bs.btbManualColor||"culoare nespecificată")+" — ":""}${bs.btb}${!bs.btbManual&&bs.btbColor?" — "+bs.btbColor:""}`,
             lungime:cfg.result2.btbL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
             detalii:"rulou", cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-btb2", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
         }
@@ -9975,6 +10066,11 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   const [materialName2,setMaterialName2]=React.useState("");
   const [fabricCoulisse2,setFabricCoulisse2]=React.useState("");
   const [fabricMl2,setFabricMl2]=React.useState("");
+  const [btb2,setBtb2]=React.useState("");
+  const [btbManual2,setBtbManual2]=React.useState(false);
+  const [btbManualName2,setBtbManualName2]=React.useState("");
+  const [btbManualColor2,setBtbManualColor2]=React.useState("");
+  const [btbColor2,setBtbColor2]=React.useState("");
   const [clientId,setClientId]=React.useState("");
   const [camera,setCamera]=React.useState("");
   const [observatii,setObservatii]=React.useState("");
@@ -10052,6 +10148,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
       setChainType2(chainType); setCsdType2(csdType); setPullType2(pullType); setAccessories2([...accessories]);
       setFabricKey2(fabricKey); setFabricManual2(fabricManual); setFabricThickness2(fabricThickness); setFabricWeight2(fabricWeight); setMaterialName2(materialName);
       setFabricCoulisse2(""); setFabricMl2("");
+      setBtb2(btb); setBtbManual2(btbManual); setBtbManualName2(btbManualName); setBtbManualColor2(btbManualColor); setBtbColor2(btbColor);
     }
     setDn2(on);
   };
@@ -10063,6 +10160,10 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   try{ codeSoFar = rulouBuildCode(btbCandidatesInput); }catch(e){}
   const availBtb = codeSoFar ? rulouBottombarsAvailable(codeSoFar) : [];
   React.useEffect(()=>{ if(!availBtb.includes(btb)) setBtb(availBtb[0]||""); },[size,control,system,options.join(","),mechOptions.join(",")]);
+  let availBtb2=[];
+  if(dn2Active){ try{ availBtb2=rulouBottombarsAvailable(rulouBuildCode({...btbCandidatesInput, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2, btb:undefined,
+    fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2:""})); }catch(e){} }
+  React.useEffect(()=>{ if(dn2Active && !btbManual2 && availBtb2.length && !availBtb2.includes(btb2)) setBtb2(availBtb2[0]||""); },[size,control2,system,dn2,mech2,tube2,options.join(","),mechOptions2.join(","),btbManual2]);
 
   const fabCat = fabricCoulisse ? (catalogCostComponente||[]).find(x=>x.cod.toLowerCase()===fabricCoulisse.trim().toLowerCase()) : null;
   const fabMlNr = Number(String(fabricMl).replace(",","."))||0;
@@ -10074,11 +10175,12 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   if(dn2Active){
     const base2 = {...btbCandidatesInput, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
       fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2:""};
-    inp2 = {...base2, btb: inp.btb, btbManual:inp.btbManual, btbManualColor:inp.btbManualColor, btbColor:inp.btbColor,
+    inp2 = {...base2, btb: btbManual2?btbManualName2.trim():btb2, btbManual:btbManual2, btbManualColor: btbManual2?btbManualColor2.trim():"", btbColor: btbManual2?"":btbColor2,
       fabricCoulisse: fabCat2?fabCat2.cod:"", fabricCoulisseDesc: fabCat2?fabCat2.descriere:"", fabricMl: fabCat2?fabMl2Nr:0};
     inp.rulou2 = {control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
       fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2.trim():"",
-      fabricCoulisse:inp2.fabricCoulisse, fabricCoulisseDesc:inp2.fabricCoulisseDesc, fabricMl:inp2.fabricMl};
+      fabricCoulisse:inp2.fabricCoulisse, fabricCoulisseDesc:inp2.fabricCoulisseDesc, fabricMl:inp2.fabricMl,
+      btb:inp2.btb, btbManual:inp2.btbManual, btbManualColor:inp2.btbManualColor, btbColor:inp2.btbColor};
   }
   let result=null, result2=null, parts=[], calcError=null;
   try{
@@ -10095,7 +10197,8 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
           const optBad = options.filter(o=>!availOptions2.includes(o));
           if(optBad.length) e2.push("Rulou 2: opțiunile alese la rulou 1 nu există cu controlul rulou 2: "+optBad.join(", ")+".");
           if(!availColors2.includes(color)) e2.push("Rulou 2: culoarea „"+color+"\" nu e disponibilă cu controlul ales la rulou 2.");
-          if(!btbManual && !rulouBottombarsAvailable(rulouBuildCode({...inp2,btb:undefined})).includes(btb)) e2.push("Rulou 2: contragreutatea aleasă nu e disponibilă cu controlul ales la rulou 2.");
+          if(!btbManual2 && !availBtb2.includes(btb2)) e2.push("Rulou 2: contragreutatea aleasă nu e disponibilă cu controlul ales la rulou 2.");
+          if(btbManual2 && (!btbManualName2.trim() || !btbManualColor2.trim())) e2.push("Rulou 2: completează denumirea ȘI culoarea contragreutății manuale — obligatoriu.");
           (result2.errs||[]).forEach(x=>e2.push("Rulou 2: "+x));
           (result2.warns||[]).forEach(x=>w2.push("Rulou 2: "+x));
           // combinare: fiecare rulou cu piesele lui (vezi rulouMergeDN)
@@ -10194,6 +10297,11 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
       setFabricWeight2(r2.fabricWeight!=null?r2.fabricWeight:350);
       setMaterialName2(r2.materialName||"");
       setFabricCoulisse2(r2.fabricCoulisse||""); setFabricMl2(r2.fabricMl?String(r2.fabricMl):"");
+      { const bs=(r2.btb!==undefined)?r2:i; // configurații salvate înainte să existe contragreutate separată: la fel ca rulou 1
+        setBtbManual2(!!bs.btbManual);
+        if(bs.btbManual){ setBtbManualName2(bs.btb||""); setBtbManualColor2(bs.btbManualColor||""); setBtb2(""); }
+        else { setBtb2(bs.btb||""); setBtbManualName2(""); setBtbManualColor2(""); }
+        setBtbColor2(bs.btbColor||""); }
       const mo2=r2.mechOptions||[];
       if(r2.control==="A"){ setChainType2(mo2.find(isChain)||""); setCsdType2(mo2.find(isCsd)||""); setPullType2(""); setAccessories2(mo2.filter(o=>!isChain(o)&&!isCsd(o))); }
       else if(r2.control==="I"){ setPullType2(mo2.find(isPull)||""); setChainType2(""); setCsdType2(""); setAccessories2(mo2.filter(o=>!isPull(o))); }
@@ -10409,7 +10517,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
         <input type="checkbox" checked={dn2} onChange={e=>toggleDn2(e.target.checked)}/>
         Rulou 2 diferit de rulou 1 (țesătură și/sau acționare proprii)
       </label>
-      <div style={{fontSize:11,color:C.textMuted,marginTop:6}}>{dn2?"Tot ce e mai sus (Control, Mecanism/Motor, Tub, Parte comandă, Țesătură, accesorii) este pentru RULOU 1. Rulou 2 se completează mai jos. Opțiunile, culoarea, contragreutatea și dimensiunile sunt comune.":"Bifează dacă cele două rulouri au țesături diferite sau acționare diferită (ex: unul cu motor, unul cu lanț). Nebifat = ambele identice, ca până acum."}</div>
+      <div style={{fontSize:11,color:C.textMuted,marginTop:6}}>{dn2?"Tot ce e mai sus (Control, Mecanism/Motor, Tub, Parte comandă, Țesătură, accesorii) este pentru RULOU 1. Rulou 2 se completează mai jos. Opțiunile, culoarea și dimensiunile sunt comune; contragreutatea o alegi separat la rulou 2.":"Bifează dacă cele două rulouri au țesături diferite sau acționare diferită (ex: unul cu motor, unul cu lanț). Nebifat = ambele identice, ca până acum."}</div>
       {dn2&&<div style={{marginTop:14,paddingTop:14,borderTop:`1px solid ${C.border}`}}>
         <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:10}}>Rulou 2</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:12}}>
@@ -10464,6 +10572,24 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
             )}
           </div>
         </div>}
+        <div style={{marginBottom:14}}>
+          <label style={lblStyle}>Contragreutate rulou 2</label>
+          <div style={{display:"flex",gap:8,marginBottom:8}}>
+            <button type="button" onClick={()=>setBtbManual2(false)} style={{flex:1,fontSize:12,fontWeight:600,padding:"9px 8px",border:`1px solid ${!btbManual2?C.accent:C.border}`,background:!btbManual2?C.accentLight:C.surface,color:!btbManual2?C.accent:C.textSub,cursor:"pointer"}}>Din lista Coulisse</button>
+            <button type="button" onClick={()=>setBtbManual2(true)} style={{flex:1,fontSize:12,fontWeight:600,padding:"9px 8px",border:`1px solid ${btbManual2?C.accent:C.border}`,background:btbManual2?C.accentLight:C.surface,color:btbManual2?C.accent:C.textSub,cursor:"pointer"}}>Manual (nume + culoare)</button>
+          </div>
+          {!btbManual2&&<select value={btb2} onChange={e=>setBtb2(e.target.value)} style={selStyle}>
+            {availBtb2.map(b=><option key={b} value={b}>{b}</option>)}
+          </select>}
+          {!btbManual2&&<select value={btbColor2} onChange={e=>setBtbColor2(e.target.value)} style={{...selStyle,marginTop:8}}>
+            <option value="">Culoare contragreutate — alege</option>
+            {["Negru","Alb","Brass"].map(c=><option key={c} value={c}>{c}</option>)}
+          </select>}
+          {btbManual2&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}}>
+            <input value={btbManualName2} onChange={e=>setBtbManualName2(e.target.value)} placeholder="Denumire contragreutate" style={selStyle}/>
+            <input value={btbManualColor2} onChange={e=>setBtbManualColor2(e.target.value)} placeholder="Culoare (ex: alb, negru, gri antracit)" style={selStyle}/>
+          </div>}
+        </div>
         <label style={lblStyle}>Țesătură rulou 2</label>
         <div style={{display:"flex",gap:8,marginBottom:8}}>
           <button type="button" onClick={()=>setFabricManual2(false)} style={{flex:1,fontSize:12,fontWeight:600,padding:"9px 8px",border:`1px solid ${!fabricManual2?C.accent:C.border}`,background:!fabricManual2?C.accentLight:C.surface,color:!fabricManual2?C.accent:C.textSub,cursor:"pointer"}}>Din lista Coulisse</button>
@@ -10637,6 +10763,7 @@ function ConfigRulouSalvataRow({cfg,clientId,setClients,C,onPrint,onEdit,catalog
             ["Rulou 2 · Țesătură",cfg.input.rulou2.fabricManual?(cfg.input.rulou2.materialName||"material custom"):cfg.input.rulou2.fabric],
             ...(cfg.input.rulou2.fabricManual?[["Rulou 2 · Grosime",cfg.input.rulou2.fabricThickness+" mm"],["Rulou 2 · Greutate",cfg.input.rulou2.fabricWeight+" g/m²"]]:[]),
             ...(cfg.input.rulou2.fabricCoulisse?[["Rulou 2 · Țesătură Coulisse",cfg.input.rulou2.fabricCoulisse],["Rulou 2 · Metri liniari",cfg.input.rulou2.fabricMl+" ml"]]:[]),
+            ...(cfg.input.rulou2.btb!==undefined?[["Rulou 2 · Contragreutate",cfg.input.rulou2.btbManual?`${cfg.input.rulou2.btb} (manual, culoare: ${cfg.input.rulou2.btbManualColor||"nespecificată"})`:(cfg.input.rulou2.btb+(cfg.input.rulou2.btbColor?` — ${cfg.input.rulou2.btbColor}`:""))]]:[]),
             ["Rulou 2 · Accesorii",(cfg.input.rulou2.mechOptions||[]).length?cfg.input.rulou2.mechOptions.join(", "):"—"]]:[]),
           ["Contragreutate",cfg.input.btbManual?`${cfg.input.btb} (manual, culoare: ${cfg.input.btbManualColor||"nespecificată"})`:(cfg.input.btb+(cfg.input.btbColor?` — ${cfg.input.btbColor}`:""))],
           ["Opțiuni",(cfg.input.options||[]).length?cfg.input.options.join(", "):"—"],
@@ -10778,7 +10905,7 @@ function TabDan({danEvents,onAddDanTask,onDelDanTask,onUpdDanTask,clients,setCli
   const ci=client?clients.indexOf(client):-1;
 
   const montajeByDay={};
-  danClients.forEach(c=>{if(c.dataMontaj) (montajeByDay[c.dataMontaj]=montajeByDay[c.dataMontaj]||[]).push({name:c.name,ora:c.oraMontaj||""});});
+  danClients.forEach(c=>{ const zz=montajZile(c); zz.forEach((k,i)=>(montajeByDay[k]=montajeByDay[k]||[]).push({name:c.name+(zz.length>1?" (ziua "+(i+1)+"/"+zz.length+")":""),ora:i===0?(c.oraMontaj||""):""})); });
   (danEvents||[]).forEach(e=>{ if(e.date) (montajeByDay[e.date]=montajeByDay[e.date]||[]).push({name:e.title,ora:e.time||"",task:true}); });
   const [dtTitlu,setDtTitlu]=React.useState(""); const [dtData,setDtData]=React.useState(()=>tday()); const [dtOra,setDtOra]=React.useState("");
   const [mutaId,setMutaId]=React.useState(null); const [mTitlu,setMTitlu]=React.useState(""); const [mData,setMData]=React.useState(""); const [mOra,setMOra]=React.useState("");
@@ -10794,8 +10921,9 @@ function TabDan({danEvents,onAddDanTask,onDelDanTask,onUpdDanTask,clients,setCli
     const blocuri=[]; let total=0;
     zile.forEach(d=>{
       const k=iso(d); const linii=[];
-      const mont=clients.filter(c=>c.alocatDan&&c.dataMontaj===k&&c.stadiu!=="finalizat").sort((x,y)=>(x.oraMontaj||"99").localeCompare(y.oraMontaj||"99"));
-      mont.forEach(c=>linii.push({t:c.oraMontaj||"",txt:`${c.oraMontaj?c.oraMontaj+" ":""}🔧 Montaj — ${c.name}${c.adresa?"\n     📍 "+c.adresa:""}${c.telefon?"\n     📞 "+c.telefon:""}`}));
+      const mont=clients.filter(c=>c.alocatDan&&montajZile(c).includes(k)&&c.stadiu!=="finalizat").sort((x,y)=>(x.oraMontaj||"99").localeCompare(y.oraMontaj||"99"));
+      mont.forEach(c=>{ const zz=montajZile(c); const idx=zz.indexOf(k); const ora=idx===0?(c.oraMontaj||""):"";
+        linii.push({t:ora,txt:`${ora?ora+" ":""}🔧 Montaj — ${c.name}${zz.length>1?" (ziua "+(idx+1)+" din "+zz.length+")":""}${c.adresa?"\n     📍 "+c.adresa:""}${c.telefon?"\n     📞 "+c.telefon:""}`}); });
       (danEvents||[]).filter(e=>e.date===k).forEach(e=>linii.push({t:e.time||"",txt:`${e.time?e.time+" ":""}✔ ${e.title}`}));
       if(!linii.length) return;
       linii.sort((x,y)=>(x.t||"99").localeCompare(y.t||"99"));
@@ -10910,17 +11038,19 @@ function TabDan({danEvents,onAddDanTask,onDelDanTask,onUpdDanTask,clients,setCli
         </div>
         <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14,padding:"10px 14px",background:C.bg}}>
           <span style={{fontSize:12,color:C.textMuted,minWidth:100}}>Data montaj:</span>
-          <input type="date" value={client.dataMontaj||""} onChange={e=>setClients(p=>p.map((c,i)=>i!==ci?c:{...c,dataMontaj:e.target.value}))} style={{fontSize:13,border:`1px solid ${C.border}`,padding:"5px 10px",outline:"none",background:C.surface}}/>
+          <input type="date" value={client.dataMontaj||""} onChange={e=>setClients(p=>p.map((c,i)=>{ if(i!==ci) return c; const v=e.target.value; const n={...c,dataMontaj:v}; if(n.dataMontajSfarsit&&(!v||n.dataMontajSfarsit<=v)) delete n.dataMontajSfarsit; return n; }))} style={{fontSize:13,border:`1px solid ${C.border}`,padding:"5px 10px",outline:"none",background:C.surface}}/>
+          {client.dataMontaj&&<><span style={{fontSize:12,color:C.textMuted,marginLeft:4}} title="Doar dacă montajul durează mai multe zile">până la:</span>
+          <input type="date" min={client.dataMontaj} value={client.dataMontajSfarsit||""} onChange={e=>{const v=e.target.value; setClients(p=>p.map((c,i)=>{ if(i!==ci) return c; const n={...c}; if(!v||v<=c.dataMontaj) delete n.dataMontajSfarsit; else n.dataMontajSfarsit=v; return n; }));}} style={{fontSize:13,border:`1px solid ${C.border}`,padding:"5px 10px",outline:"none",background:C.surface}}/>
+          {client.dataMontajSfarsit&&<span style={{fontSize:12,color:C.accent,fontWeight:600}}>{montajZile(client).length} zile</span>}</>}
           <span style={{fontSize:12,color:C.textMuted,marginLeft:8}}>Ora:</span>
           <Ora24 value={client.oraMontaj||""} onChange={v=>setClients(p=>p.map((c,i)=>i!==ci?c:{...c,oraMontaj:v}))} style={{fontSize:13,border:`1px solid ${C.border}`,outline:"none",background:C.surface}}/>
           {client.dataMontaj&&<button onClick={()=>{
             let tel="";try{tel=localStorage.getItem("kreativo_dan_tel")||"";}catch(e){}
             if(!tel){const v=window.prompt("Numărul de WhatsApp al lui Dan (ex: 0722123456):","");if(!v) return;tel=v;try{localStorage.setItem("kreativo_dan_tel",tel);}catch(e){}}
             let n=tel.replace(/[^0-9]/g,"");if(n.startsWith("00")) n=n.slice(2);else if(n.startsWith("0")) n="40"+n.slice(1);
-            const zn=["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"][new Date(client.dataMontaj+"T12:00:00").getDay()];
-            const dt=(zn||"")+" - "+client.dataMontaj.split("-").reverse().join(".");
+            const dt=montajDataText(client);
             if(!client.oraMontaj&&!window.confirm("Nu ai pus ORA montajului. Trimiți mesajul fără oră?")) return;
-            const msg=`Salut Dan! Montaj programat:\n\nClient: ${client.name}\nData: ${dt}${client.oraMontaj?"\nOra: "+client.oraMontaj:"\nOra: se stabilește"}${client.adresa?"\nAdresa: "+client.adresa:""}${client.telefon?"\nTelefon client: "+client.telefon:""}\n\nKreativo Studio`;
+            const msg=`Salut Dan! Montaj programat:\n\nClient: ${client.name}\nData: ${dt}${client.oraMontaj?"\nOra"+(montajZile(client).length>1?" (prima zi)":"")+": "+client.oraMontaj:"\nOra: se stabilește"}${client.adresa?"\nAdresa: "+client.adresa:""}${client.telefon?"\nTelefon client: "+client.telefon:""}\n\nKreativo Studio`;
             window.open(`https://wa.me/${n}?text=${encodeURIComponent(msg)}`,"_blank");
           }} title="Deschide WhatsApp cu mesajul gata scris" style={{marginLeft:"auto",padding:"6px 12px",border:"1px solid #25D366",background:"transparent",color:"#1a9c4a",cursor:"pointer",fontSize:12,fontWeight:500}}>Trimite pe WhatsApp</button>}
           {client.dataMontaj&&<button onClick={()=>{let t="";try{t=localStorage.getItem("kreativo_dan_tel")||"";}catch(e){}const v=window.prompt("Număr WhatsApp Dan:",t);if(v!==null){try{localStorage.setItem("kreativo_dan_tel",v);}catch(e){}}}} title="Schimbă numărul lui Dan" style={{padding:"6px 8px",border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted,cursor:"pointer",fontSize:11}}>nr.</button>}
@@ -14825,7 +14955,7 @@ function AppInner({authRole,authEmail,onLogout}) {
     ["contabilitate","administrativ","marketing","personal"].forEach(s=>(admin[s]||[]).forEach(t=>{if(t.deadline&&!t.done)items.push({date:t.deadline,time:"",title:t.title,source:s.charAt(0).toUpperCase()+s.slice(1),id:t.id});}));
     data.tasks.filter(t=>!t.done&&t.deadline).forEach(t=>items.push({date:t.deadline,time:"",title:t.title,source:t.cat,id:t.id}));
     perdele.forEach((e,ei)=>e.taskuri.forEach(t=>{if(t.deadline&&!t.done)items.push({date:t.deadline,time:"",title:t.text.slice(0,50),source:"Perdele",id:t.id,ei});}));
-    clients.forEach(c=>{ if(c.dataMontaj && c.dataMontaj>=tday() && c.stadiu!=="finalizat") items.push({date:c.dataMontaj,time:c.oraMontaj||"",title:`Montaj · ${c.name}`,source:"Montaj",isMontaj:true,clientId:c.id,loc:c.adresa||"",id:`mont-${c.id}`}); });
+    clients.forEach(c=>{ if(c.stadiu==="finalizat") return; const zz=montajZile(c); zz.forEach((k,i)=>{ if(k>=tday()) items.push({date:k,time:i===0?(c.oraMontaj||""):"",title:`Montaj · ${c.name}${zz.length>1?" (ziua "+(i+1)+"/"+zz.length+")":""}`,source:"Montaj",isMontaj:true,clientId:c.id,loc:c.adresa||"",id:i===0?`mont-${c.id}`:`mont-${c.id}-${k}`}); }); });
     recurente.forEach(r=>{const nd=nxtRecur(r);if(nd)items.push({date:nd,time:"",title:`${r.title} (recurent)`,source:"Recurent",id:r.id,isRecurent:true});});
     (trezorerie.inregistrari||[]).filter(x=>x.tip==="plata"&&x.data>=tday()).forEach(x=>items.push({date:x.data,time:"",title:`Plată · ${x.descriere||"—"} · ${Number(x.suma).toLocaleString("ro-RO")} RON`,source:"Cash Flow",id:x.id}));
     return items.sort((a,b)=>a.date>b.date?1:-1);
@@ -14842,7 +14972,12 @@ function AppInner({authRole,authEmail,onLogout}) {
     else if(data.tasks.find(t=>t.id===item.id)) togTask(item.id);
   };
   const reschedCal=(item,nd,ntime)=>{
-    if(item.isMontaj){ setClients(p=>p.map(c=>c.id!==item.clientId?c:{...c,dataMontaj:nd,...(ntime!==undefined?{oraMontaj:ntime}:{})})); return; }
+    if(item.isMontaj){
+      const diff=Math.round((new Date(nd+"T12:00:00")-new Date(item.date+"T12:00:00"))/86400000);
+      const sh=(iso)=>{ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+diff); return montajIso(d); };
+      setClients(p=>p.map(c=>{ if(c.id!==item.clientId) return c; const n={...c,dataMontaj:sh(c.dataMontaj)}; if(c.dataMontajSfarsit) n.dataMontajSfarsit=sh(c.dataMontajSfarsit); if(ntime!==undefined) n.oraMontaj=ntime; return n; }));
+      return;
+    }
     if(item.source==="Program") setData(d=>({...d,events:d.events.map(e=>e.id===item.eventId?{...e,date:nd,...(ntime!==undefined?{time:ntime}:{})}:e).sort((a,b)=>(a.date+a.time)>(b.date+b.time)?1:-1)}));
     else if(item.source==="Client"){const ci=clients.findIndex(c=>c.name===item.clientName);if(ci!==-1)updCliDate(ci,item.ti,nd);}
     else if(item.source==="Personal"){const pi=proiecte.findIndex(p=>p.name===item.proiectName);if(pi!==-1)updPrDate(pi,item.ti,nd);}
@@ -15158,6 +15293,8 @@ function AppInner({authRole,authEmail,onLogout}) {
         <button onClick={()=>setDanView("cfggalerie")} style={{padding:"7px 14px",border:`1px solid ${danView==="cfggalerie"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="cfggalerie"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="cfggalerie"?500:400}}>Configurator galerie</button>
         <button onClick={()=>setDanView("taiere")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiere"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiere"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiere"?500:400}}>Listă tăiere materiale</button>
         <button onClick={()=>setDanView("taiereprofil")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiereprofil"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiereprofil"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiereprofil"?500:400}}>Listă tăiere profile</button>
+        <button onClick={()=>setDanView("compRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="compRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compRulouri"?500:400}}>Componente rulouri</button>
+        <button onClick={()=>setDanView("compSine")} style={{padding:"7px 14px",border:`1px solid ${danView==="compSine"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compSine"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compSine"?500:400}}>Componente șine</button>
         <button onClick={()=>setDanView("dist")} style={{padding:"7px 14px",border:`1px solid ${danView==="dist"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="dist"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="dist"?500:400}}>Distanțe șine</button>
       </div>
       {danView==="dan"?<TabDan danEvents={data.events.filter(e=>e.dan)} onAddDanTask={addDanTask} onDelDanTask={delEv} onUpdDanTask={updDanTask} clients={clients} setClients={setClients} sb={sb} tday={tday} fmtD={fmtD} C={C} blocate={zileBlocate.dan} onAddBlocat={(s,e,m)=>addZiBlocata("dan",s,e,m)} onDelBlocat={id=>delZiBlocata("dan",id)} rulouMateriale={rulouMateriale} setRulouMateriale={setRulouMateriale} camereLista={camereLista} setCamereLista={setCamereLista} contractCounter={contractCounter} setContractCounter={setContractCounter} pvCounter={pvCounter} setPvCounter={setPvCounter} catalogMateriale={catalogMateriale} catalogSine={catalogSine} catalogPlisse={catalogPlisse} catalogJaluzele={catalogJaluzele} ofertaCounter={ofertaCounter} setOfertaCounter={setOfertaCounter} setDanView={setDanView} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente} catalogSinaSimpla={catalogSinaSimpla} catalogStorRomanElectric={catalogStorRomanElectric} catalogOrac={catalogOrac}/>:
@@ -15167,6 +15304,8 @@ function AppInner({authRole,authEmail,onLogout}) {
       danView==="cfgroman"?<TabConfiguratorRoman C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista} pendingEditCfg={pendingEditCfg} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente}/>:
       danView==="taiere"?<ListaTaiereRulouri clients={clients} setClients={setClients} C={C}/>:
       danView==="taiereprofil"?<ListaTaiereProfile clients={clients} setClients={setClients} C={C}/>:
+      danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
+      danView==="compSine"?<ListaComponente clients={clients} C={C} mod="sina"/>:
       danView==="dist"?<TabDistanteSine C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfggalerie"?<TabConfiguratorGalerie C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfgpanou"?<TabConfiguratorPanou C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
@@ -15827,6 +15966,8 @@ function AppInner({authRole,authEmail,onLogout}) {
         <button onClick={()=>setDanView("cfggalerie")} style={{padding:"7px 14px",border:`1px solid ${danView==="cfggalerie"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="cfggalerie"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="cfggalerie"?500:400}}>Configurator galerie</button>
         <button onClick={()=>setDanView("taiere")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiere"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiere"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiere"?500:400}}>Listă tăiere materiale</button>
         <button onClick={()=>setDanView("taiereprofil")} style={{padding:"7px 14px",border:`1px solid ${danView==="taiereprofil"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="taiereprofil"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="taiereprofil"?500:400}}>Listă tăiere profile</button>
+        <button onClick={()=>setDanView("compRulouri")} style={{padding:"7px 14px",border:`1px solid ${danView==="compRulouri"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compRulouri"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compRulouri"?500:400}}>Componente rulouri</button>
+        <button onClick={()=>setDanView("compSine")} style={{padding:"7px 14px",border:`1px solid ${danView==="compSine"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="compSine"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="compSine"?500:400}}>Componente șine</button>
         <button onClick={()=>setDanView("dist")} style={{padding:"7px 14px",border:`1px solid ${danView==="dist"?C.accent:C.border}`,background:"#33444D",color:"#fff",boxShadow:danView==="dist"?"inset 0 -3px 0 #fff":"none",cursor:"pointer",fontSize:12,fontWeight:danView==="dist"?500:400}}>Distanțe șine</button>
       </div>
       {danView==="cfg"?<TabConfigurator C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista} pendingEditCfg={pendingEditCfg} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente}/>:
@@ -15834,6 +15975,8 @@ function AppInner({authRole,authEmail,onLogout}) {
       danView==="cfgrulou"?<TabConfiguratorRulou C={C} clients={clients} setClients={setClients} savedMateriale={rulouMateriale} setSavedMateriale={setRulouMateriale} camereLista={camereLista} setCamereLista={setCamereLista} pendingEditCfg={pendingEditCfg} setPendingEditCfg={setPendingEditCfg} catalogCostComponente={catalogCostComponente}/>:
       danView==="taiere"?<ListaTaiereRulouri clients={clients} setClients={setClients} C={C}/>:
       danView==="taiereprofil"?<ListaTaiereProfile clients={clients} setClients={setClients} C={C}/>:
+      danView==="compRulouri"?<ListaComponente clients={clients} C={C} mod="rulou"/>:
+      danView==="compSine"?<ListaComponente clients={clients} C={C} mod="sina"/>:
       danView==="dist"?<TabDistanteSine C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfggalerie"?<TabConfiguratorGalerie C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
       danView==="cfgpanou"?<TabConfiguratorPanou C={C} clients={clients} setClients={setClients} camereLista={camereLista} setCamereLista={setCamereLista}/>:
