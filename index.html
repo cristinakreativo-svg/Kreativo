@@ -905,7 +905,7 @@ function buildRulouPrintHtml(cfg){
     </div>
     ${cfg.result2&&cfg.input.rulou2?(()=>{ const r2=cfg.input.rulou2, i1=cfg.input, e=(x)=>String(x==null?"":x).replace(/</g,"&lt;");
       const mat=(o)=>o.fabricManual?(o.materialName||"material custom"):o.fabric;
-      const dsc=(o)=>[RULOU_CTRL_LABELS[o.control]||o.control, o.mech, ...(o.mechOptions||[])].filter(Boolean).map(e).join(", ");
+      const dsc=(o)=>[RULOU_CTRL_LABELS[o.control]||o.control, o.mech, ...(o.mechOptions||[]), ...(o.options||[])].filter(Boolean).map(e).join(", ");
       return `<p style="background:#f4f2ee;padding:8px 12px;border:1px solid #999"><b>DAY &amp; NIGHT — 2 rulouri diferite</b><br/>
       <b>Rulou 1:</b> ${dsc(i1)} · tub ${e(i1.tube)} · parte ${i1.side==="Left"?"stânga":"dreapta"} · țesătură ${e(mat(i1))}${i1.fabricCoulisse?" ("+e(i1.fabricCoulisse)+", "+e(i1.fabricMl)+" ml)":""}<br/>
       <b>Rulou 2:</b> ${dsc(r2)} · tub ${e(r2.tube)} · parte ${r2.side==="Left"?"stânga":"dreapta"} · țesătură ${e(mat(r2))}${r2.fabricCoulisse?" ("+e(r2.fabricCoulisse)+", "+e(r2.fabricMl)+" ml)":""}${r2.btb!==undefined&&r2.btb?" · contragreutate "+e(r2.btb)+(r2.btbManual?" (manual, "+e(r2.btbManualColor||"culoare nespecificată")+")":(r2.btbColor?" — "+e(r2.btbColor):"")):""}</p>`; })():""}
@@ -9745,15 +9745,13 @@ function ListaComponente({clients,C,mod}){
   const esteRulou=mod==="rulou";
   const [incProfile,setIncProfile]=React.useState(false);
   const [doarTot,setDoarTot]=React.useState(false);
-  const [ascProd,setAscProd]=React.useState(false);
   const fmtQ=(n)=>{ const r=Math.round(n*100)/100; return String(r).replace(".",","); };
   const grup=new Map(); let nrCfg=0; const clientiSet=new Set();
   (clients||[]).forEach(cl=>{
     if(esteRulou && cl.stadiu==="finalizat") return;
     const cfgs=esteRulou?(cl.configuratiiRulou||[]):(cl.configuratiiSina||[]);
     cfgs.forEach(cfg=>{
-      if(!esteRulou && cfg.produs) return;
-      if(esteRulou && ascProd && cfg.produs) return;
+      if(cfg.produs) return; // produs / livrat (bifat la tăiere) — nu intră în listă
       nrCfg+=(Number(cfg.qty)||Number(cfg.input&&cfg.input.quantity)||1); clientiSet.add(cl.id);
       (cfg.parts||[]).forEach(p=>{
         const cod=esteRulou?p.article:p.code; const q=Number(p.qty)||0; if(!cod||!q) return;
@@ -9783,20 +9781,27 @@ function ListaComponente({clients,C,mod}){
   };
   const printeaza=()=>{
     const esc=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-    const corp=lista.map(g=>`<table style="width:100%;border-collapse:collapse;margin:0 0 12px;page-break-inside:avoid"><thead><tr><th colspan="2" style="text-align:left;background:#eee;padding:5px 8px;border:1px solid #999">${esc(g.cod)} — ${esc(g.desc)}</th></tr></thead><tbody>`+
-      (doarTot?"":[...g.clienti.values()].sort((a,b)=>nume(a).localeCompare(nume(b),"ro")).map(c=>`<tr><td style="padding:3px 8px;border:1px solid #ccc">${esc(c.nume)}${c.camere.size?` <span style="color:#777;font-size:11px">· ${esc([...c.camere.keys()].join(", "))}</span>`:""}</td><td style="padding:3px 8px;border:1px solid #ccc;text-align:right;width:90px">${fmtQ(c.q)} ${g.unit}</td></tr>`).join(""))+
-      `<tr><td style="padding:4px 8px;border:1px solid #999;font-weight:700;text-align:right">TOTAL</td><td style="padding:4px 8px;border:1px solid #999;font-weight:700;text-align:right">${fmtQ(g.total)} ${g.unit}</td></tr></tbody></table>`).join("");
+    const td="padding:5px 8px;border:1px solid #999;";
+    let corp="";
+    if(doarTot){
+      // tabel de verificare stoc: necesar / pe stoc / de comandat (se completează de mână)
+      corp=`<table style="width:100%;border-collapse:collapse"><thead><tr style="background:#eee"><th style="${td}text-align:left">Cod</th><th style="${td}text-align:left">Denumire</th><th style="${td}text-align:right">Necesar</th><th style="${td}width:80px">Pe stoc</th><th style="${td}width:80px">De comandat</th></tr></thead><tbody>`+
+        lista.map(g=>`<tr style="page-break-inside:avoid"><td style="${td}font-weight:600">${esc(g.cod)}</td><td style="${td}">${esc(g.desc)}</td><td style="${td}text-align:right;font-weight:700">${fmtQ(g.total)} ${g.unit}</td><td style="${td}"></td><td style="${td}"></td></tr>`).join("")+`</tbody></table>`;
+    } else {
+      corp=lista.map(g=>`<table style="width:100%;border-collapse:collapse;margin:0 0 12px;page-break-inside:avoid"><thead><tr><th colspan="4" style="text-align:left;background:#eee;${td}">${esc(g.cod)} — ${esc(g.desc)}</th></tr></thead><tbody>`+
+        [...g.clienti.values()].sort((a,b)=>nume(a).localeCompare(nume(b),"ro")).map(c=>`<tr><td style="padding:3px 8px;border:1px solid #ccc">${esc(c.nume)}${c.camere.size?` <span style="color:#777;font-size:11px">· ${esc([...c.camere.keys()].join(", "))}</span>`:""}</td><td style="padding:3px 8px;border:1px solid #ccc;text-align:right;width:90px">${fmtQ(c.q)} ${g.unit}</td><td style="border:1px solid #ccc"></td><td style="border:1px solid #ccc"></td></tr>`).join("")+
+        `<tr><td style="${td}font-weight:700;text-align:right">TOTAL</td><td style="${td}font-weight:700;text-align:right">${fmtQ(g.total)} ${g.unit}</td><td style="${td}width:110px;color:#555;font-size:11px">Pe stoc: </td><td style="${td}width:110px;color:#555;font-size:11px">De comandat: </td></tr></tbody></table>`).join("");
+    }
     printHtmlDoc(`<html><head><title>${esc(titlu)}</title></head><body style="font-family:sans-serif;padding:18px;color:#111;font-size:13px"><h2 style="margin:0 0 4px">${esc(titlu)}</h2><div style="color:#666;margin-bottom:12px">${esc(fmtD(tday()))} · ${nrCfg} buc. · ${clientiSet.size} clienți${incProfile?"":" · fără bare și profile"}</div>${corp}</body></html>`);
   };
   const chk=(l,v,f)=><label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:C.textSub,cursor:"pointer"}}><input type="checkbox" checked={v} onChange={e=>f(e.target.checked)}/>{l}</label>;
   const btn={padding:"7px 14px",border:`1px solid ${C.border}`,background:"transparent",color:C.textSub,cursor:"pointer",fontSize:12};
   return <div>
     <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>{titlu}</div>
-    <div style={{fontSize:12,color:C.textMuted,marginBottom:10}}>{esteRulou?"Toate componentele din configurațiile rulourilor clienților care nu sunt finalizați":"Toate componentele din configurațiile de șine care nu sunt marcate ca produse"}{incProfile?"":", fără bare și profile (tuburi, contragreutăți, profile laterale"+(esteRulou?"":", șina")+") — acelea sunt în „Listă tăiere profile”"}. Cantitățile sunt cele din configurații, deja înmulțite cu numărul de bucăți.</div>
+    <div style={{fontSize:12,color:C.textMuted,marginBottom:10}}>{esteRulou?"Toate componentele din configurațiile rulourilor care nu sunt marcate ca produse, la clienții nefinalizați":"Toate componentele din configurațiile de șine care nu sunt marcate ca produse"}{incProfile?"":", fără bare și profile (tuburi, contragreutăți, profile laterale"+(esteRulou?"":", șina")+") — acelea sunt în „Listă tăiere profile”"}. Cantitățile sunt cele din configurații, deja înmulțite cu numărul de bucăți.</div>
     <div style={{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
       {chk("Include și barele / profilele",incProfile,setIncProfile)}
       {chk("Doar totaluri",doarTot,setDoarTot)}
-      {esteRulou&&chk("Ascunde rulourile marcate deja produse",ascProd,setAscProd)}
       <div style={{flex:1}}/>
       <span style={{fontSize:12,color:C.textSub}}>{nrCfg} buc. · {clientiSet.size} clienți · {lista.length} componente</span>
       <button onClick={printeaza} style={btn}>Printează</button>
@@ -10066,6 +10071,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   const [materialName2,setMaterialName2]=React.useState("");
   const [fabricCoulisse2,setFabricCoulisse2]=React.useState("");
   const [fabricMl2,setFabricMl2]=React.useState("");
+  const [options2,setOptions2]=React.useState([]);
   const [btb2,setBtb2]=React.useState("");
   const [btbManual2,setBtbManual2]=React.useState(false);
   const [btbManualName2,setBtbManualName2]=React.useState("");
@@ -10124,7 +10130,9 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   const availMech2 = rulouMechMotorsAvailable(size,control2,system);
   const availTubes2 = rulouTubesAvailable(size,control2,system, mech2);
   const availOptions2 = rulouOptionsAvailable(size,control2,system);
-  const availColors2 = rulouColorsAvailable(size,control2,system, options);
+  const availColors2 = rulouColorsAvailable(size,control2,system, options2);
+  React.useEffect(()=>{ if(dn2Active) setOptions2(p=>p.filter(o=>availOptions2.includes(o))); },[size,control2,system,dn2]);
+  const toggleOption2=(opt)=>setOptions2(p=>{ if(p.includes(opt)) return p.filter(o=>o!==opt); if(p.length>=5) return p; return [...p,opt]; });
   const chainOptions2 = availMechOpts2.filter(o=>/ballchain \(roll\)|Endless.*ballchain/i.test(o));
   const csdOptions2 = availMechOpts2.filter(o=>/^(CSD-|SafetyClip|Ballchain breakaway)/i.test(o));
   const pullOptions2 = availMechOpts2.filter(o=>/Pull (cord|chain|wand) Twinpull/i.test(o));
@@ -10148,6 +10156,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
       setChainType2(chainType); setCsdType2(csdType); setPullType2(pullType); setAccessories2([...accessories]);
       setFabricKey2(fabricKey); setFabricManual2(fabricManual); setFabricThickness2(fabricThickness); setFabricWeight2(fabricWeight); setMaterialName2(materialName);
       setFabricCoulisse2(""); setFabricMl2("");
+      setOptions2([...options]);
       setBtb2(btb); setBtbManual2(btbManual); setBtbManualName2(btbManualName); setBtbManualColor2(btbManualColor); setBtbColor2(btbColor);
     }
     setDn2(on);
@@ -10161,9 +10170,9 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   const availBtb = codeSoFar ? rulouBottombarsAvailable(codeSoFar) : [];
   React.useEffect(()=>{ if(!availBtb.includes(btb)) setBtb(availBtb[0]||""); },[size,control,system,options.join(","),mechOptions.join(",")]);
   let availBtb2=[];
-  if(dn2Active){ try{ availBtb2=rulouBottombarsAvailable(rulouBuildCode({...btbCandidatesInput, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2, btb:undefined,
+  if(dn2Active){ try{ availBtb2=rulouBottombarsAvailable(rulouBuildCode({...btbCandidatesInput, options:options2, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2, btb:undefined,
     fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2:""})); }catch(e){} }
-  React.useEffect(()=>{ if(dn2Active && !btbManual2 && availBtb2.length && !availBtb2.includes(btb2)) setBtb2(availBtb2[0]||""); },[size,control2,system,dn2,mech2,tube2,options.join(","),mechOptions2.join(","),btbManual2]);
+  React.useEffect(()=>{ if(dn2Active && !btbManual2 && availBtb2.length && !availBtb2.includes(btb2)) setBtb2(availBtb2[0]||""); },[size,control2,system,dn2,mech2,tube2,options2.join(","),mechOptions2.join(","),btbManual2]);
 
   const fabCat = fabricCoulisse ? (catalogCostComponente||[]).find(x=>x.cod.toLowerCase()===fabricCoulisse.trim().toLowerCase()) : null;
   const fabMlNr = Number(String(fabricMl).replace(",","."))||0;
@@ -10173,11 +10182,11 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
   const fabMl2Nr = Number(String(fabricMl2).replace(",","."))||0;
   let inp2 = null;
   if(dn2Active){
-    const base2 = {...btbCandidatesInput, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
+    const base2 = {...btbCandidatesInput, options:options2, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
       fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2:""};
     inp2 = {...base2, btb: btbManual2?btbManualName2.trim():btb2, btbManual:btbManual2, btbManualColor: btbManual2?btbManualColor2.trim():"", btbColor: btbManual2?"":btbColor2,
       fabricCoulisse: fabCat2?fabCat2.cod:"", fabricCoulisseDesc: fabCat2?fabCat2.descriere:"", fabricMl: fabCat2?fabMl2Nr:0};
-    inp.rulou2 = {control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
+    inp.rulou2 = {options:options2, control:control2, mech:mech2, tube:tube2, mechOptions:mechOptions2, side:side2,
       fabric:fabricKey2, fabricManual:fabricManual2, fabricThickness:fabricThickness2, fabricWeight:fabricWeight2, materialName:fabricManual2?materialName2.trim():"",
       fabricCoulisse:inp2.fabricCoulisse, fabricCoulisseDesc:inp2.fabricCoulisseDesc, fabricMl:inp2.fabricMl,
       btb:inp2.btb, btbManual:inp2.btbManual, btbManualColor:inp2.btbManualColor, btbColor:inp2.btbColor};
@@ -10194,8 +10203,8 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
           e2.push("Rulou 2: completează controlul / mecanismul / tubul.");
         } else {
           result2 = rulouCalc(inp2);
-          const optBad = options.filter(o=>!availOptions2.includes(o));
-          if(optBad.length) e2.push("Rulou 2: opțiunile alese la rulou 1 nu există cu controlul rulou 2: "+optBad.join(", ")+".");
+          const optBad = options2.filter(o=>!availOptions2.includes(o));
+          if(optBad.length) e2.push("Rulou 2: opțiunile alese nu există cu controlul rulou 2: "+optBad.join(", ")+".");
           if(!availColors2.includes(color)) e2.push("Rulou 2: culoarea „"+color+"\" nu e disponibilă cu controlul ales la rulou 2.");
           if(!btbManual2 && !availBtb2.includes(btb2)) e2.push("Rulou 2: contragreutatea aleasă nu e disponibilă cu controlul ales la rulou 2.");
           if(btbManual2 && (!btbManualName2.trim() || !btbManualColor2.trim())) e2.push("Rulou 2: completează denumirea ȘI culoarea contragreutății manuale — obligatoriu.");
@@ -10297,6 +10306,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
       setFabricWeight2(r2.fabricWeight!=null?r2.fabricWeight:350);
       setMaterialName2(r2.materialName||"");
       setFabricCoulisse2(r2.fabricCoulisse||""); setFabricMl2(r2.fabricMl?String(r2.fabricMl):"");
+      setOptions2(r2.options!==undefined?r2.options:(i.options||[])); // salvate înainte de opțiuni separate: aceleași ca rulou 1
       { const bs=(r2.btb!==undefined)?r2:i; // configurații salvate înainte să existe contragreutate separată: la fel ca rulou 1
         setBtbManual2(!!bs.btbManual);
         if(bs.btbManual){ setBtbManualName2(bs.btb||""); setBtbManualColor2(bs.btbManualColor||""); setBtb2(""); }
@@ -10517,7 +10527,7 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
         <input type="checkbox" checked={dn2} onChange={e=>toggleDn2(e.target.checked)}/>
         Rulou 2 diferit de rulou 1 (țesătură și/sau acționare proprii)
       </label>
-      <div style={{fontSize:11,color:C.textMuted,marginTop:6}}>{dn2?"Tot ce e mai sus (Control, Mecanism/Motor, Tub, Parte comandă, Țesătură, accesorii) este pentru RULOU 1. Rulou 2 se completează mai jos. Opțiunile, culoarea și dimensiunile sunt comune; contragreutatea o alegi separat la rulou 2.":"Bifează dacă cele două rulouri au țesături diferite sau acționare diferită (ex: unul cu motor, unul cu lanț). Nebifat = ambele identice, ca până acum."}</div>
+      <div style={{fontSize:11,color:C.textMuted,marginTop:6}}>{dn2?"Tot ce e mai sus (Control, Mecanism/Motor, Tub, Parte comandă, Țesătură, opțiuni, accesorii, contragreutate) este pentru RULOU 1. Rulou 2 se completează mai jos. Culoarea și dimensiunile sunt comune; opțiunile, contragreutatea și țesătura le alegi separat la rulou 2.":"Bifează dacă cele două rulouri au țesături diferite sau acționare diferită (ex: unul cu motor, unul cu lanț). Nebifat = ambele identice, ca până acum."}</div>
       {dn2&&<div style={{marginTop:14,paddingTop:14,borderTop:`1px solid ${C.border}`}}>
         <div style={{fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:10}}>Rulou 2</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:12}}>
@@ -10561,6 +10571,17 @@ function TabConfiguratorRulou({C,clients,setClients,savedMateriale,setSavedMater
             {pullOptions2.map(o=><option key={o} value={o}>{o}</option>)}
           </select>
         </div>}
+        <div style={{marginBottom:12}}>
+          <label style={lblStyle}>Opțiuni rulou 2 (max 5) — bracket, profile, cabluri, oprire, silent etc.</label>
+          <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+            {availOptions2.map(opt=>
+              <label key={opt} style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:C.textSub,background:C.surface,padding:"5px 10px",cursor:"pointer",opacity:(!options2.includes(opt)&&options2.length>=5)?0.4:1}}>
+                <input type="checkbox" checked={options2.includes(opt)} disabled={!options2.includes(opt)&&options2.length>=5} onChange={()=>toggleOption2(opt)}/>
+                {opt}
+              </label>
+            )}
+          </div>
+        </div>
         {otherAccessories2.length>0&&<div style={{marginBottom:12}}>
           <label style={lblStyle}>Accesorii suplimentare (rulou 2)</label>
           <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
@@ -10764,6 +10785,7 @@ function ConfigRulouSalvataRow({cfg,clientId,setClients,C,onPrint,onEdit,catalog
             ...(cfg.input.rulou2.fabricManual?[["Rulou 2 · Grosime",cfg.input.rulou2.fabricThickness+" mm"],["Rulou 2 · Greutate",cfg.input.rulou2.fabricWeight+" g/m²"]]:[]),
             ...(cfg.input.rulou2.fabricCoulisse?[["Rulou 2 · Țesătură Coulisse",cfg.input.rulou2.fabricCoulisse],["Rulou 2 · Metri liniari",cfg.input.rulou2.fabricMl+" ml"]]:[]),
             ...(cfg.input.rulou2.btb!==undefined?[["Rulou 2 · Contragreutate",cfg.input.rulou2.btbManual?`${cfg.input.rulou2.btb} (manual, culoare: ${cfg.input.rulou2.btbManualColor||"nespecificată"})`:(cfg.input.rulou2.btb+(cfg.input.rulou2.btbColor?` — ${cfg.input.rulou2.btbColor}`:""))]]:[]),
+            ...(cfg.input.rulou2.options!==undefined?[["Rulou 2 · Opțiuni",(cfg.input.rulou2.options||[]).length?cfg.input.rulou2.options.join(", "):"—"]]:[]),
             ["Rulou 2 · Accesorii",(cfg.input.rulou2.mechOptions||[]).length?cfg.input.rulou2.mechOptions.join(", "):"—"]]:[]),
           ["Contragreutate",cfg.input.btbManual?`${cfg.input.btb} (manual, culoare: ${cfg.input.btbManualColor||"nespecificată"})`:(cfg.input.btb+(cfg.input.btbColor?` — ${cfg.input.btbColor}`:""))],
           ["Opțiuni",(cfg.input.options||[]).length?cfg.input.options.join(", "):"—"],
