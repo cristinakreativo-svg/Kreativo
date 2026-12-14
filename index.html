@@ -4216,6 +4216,11 @@ function ConfigSalvataRow({cfg,clientId,setClients,C,onPrint,onEdit,catalogCostC
       <div style={{flex:1}}>
         <span style={{fontSize:13,fontWeight:600,color:cfg.produs?C.textMuted:C.text}}>{cfg.camera||"(fără cameră)"}</span>
         <span style={{fontSize:11,color:C.textMuted,marginLeft:8}}>{cfg.input.width}×{cfg.input.height}mm{cfg.input.quantity>1?` · ×${cfg.input.quantity} buc.`:""}</span>
+        {(()=>{const mk=cfg.input.motorKey||""; const man=mk==="Manual"; const cm=calaretiMontaj({...cfg,calOvr:cfg.calOvr||null});
+          const chip=(bg,fg,txt,key)=><span key={key} style={{display:"inline-block",fontSize:11,fontWeight:700,color:fg,background:bg,padding:"2px 8px",marginLeft:8,marginTop:2}}>{txt}</span>;
+          return <>{chip(man?"#E4E9EB":"#28343C",man?"#28343C":"#fff",man?"Manuală":"Electrică · "+mk,"act")}
+            {cm&&chip("#E4E9EB","#28343C","Călăreți "+cm.tip,"tip")}
+            {cm&&chip(cm.modif?"#F2C94C":"#E4E9EB","#28343C",(cm.split||cm.tot)+(cm.split?" = "+cm.tot:"")+" buc."+(cm.modif?" (scris manual)":""),"nr")}</>;})()}
         {vErrors.length>0&&<span style={{fontSize:10,fontWeight:700,color:"#fff",background:"#2A383F",padding:"2px 8px",marginLeft:8}}>imposibil</span>}
         {vErrors.length===0&&vWarnings.length>0&&<span style={{fontSize:10,fontWeight:700,color:"#1F2A30",background:"#A5B2B7",padding:"2px 8px",marginLeft:8}}>atenție</span>}
         {cfg.observatii&&<span style={{fontSize:10,fontWeight:700,color:"#fff",background:"#33444D",padding:"2px 8px",marginLeft:8}}>observație</span>}
