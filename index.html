@@ -9927,7 +9927,7 @@ function ListaTaiereProfile({clients,setClients,C}){
     });
     (client.configuratiiRulou||[]).forEach(cfg=>{
       if(cfg.produs) return;
-      rows.push({categorie:"Rulou", tip:"Tub rulou", lungime:cfg.result.tubeL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
+      rows.push({categorie:"Rulou", tip:"Tub rulou "+(cfg.input.tube||"?"), lungime:cfg.result.tubeL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
         detalii:cfg.input.tube, cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-tu", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
       if(cfg.input.btb){
         rows.push({categorie:"Contragreutate", tip:`Contragreutate ${cfg.input.btbManual?(cfg.input.btbManualColor||"culoare nespecificată")+" — ":""}${cfg.input.btb}${!cfg.input.btbManual&&cfg.input.btbColor?" — "+cfg.input.btbColor:""}`,
@@ -9935,11 +9935,11 @@ function ListaTaiereProfile({clients,setClients,C}){
           detalii:"rulou", cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-btb", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
       }
       if(cfg.result2 && cfg.input.rulou2){
-        rows.push({categorie:"Rulou", tip:"Tub rulou 2 (Day & Night)", lungime:cfg.result2.tubeL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
+        rows.push({categorie:"Rulou", tip:"Tub rulou "+(cfg.input.rulou2.tube||cfg.input.tube||"?"), lungime:cfg.result2.tubeL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
           detalii:cfg.input.rulou2.tube, cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-tu2", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
         const bs=(cfg.input.rulou2.btb!==undefined)?cfg.input.rulou2:cfg.input;
         if(bs.btb){
-          rows.push({categorie:"Contragreutate", tip:`Contragreutate rulou 2 ${bs.btbManual?(bs.btbManualColor||"culoare nespecificată")+" — ":""}${bs.btb}${!bs.btbManual&&bs.btbColor?" — "+bs.btbColor:""}`,
+          rows.push({categorie:"Contragreutate", tip:`Contragreutate ${bs.btbManual?(bs.btbManualColor||"culoare nespecificată")+" — ":""}${bs.btb}${!bs.btbManual&&bs.btbColor?" — "+bs.btbColor:""}`,
             lungime:cfg.result2.btbL, gabaritL:cfg.input.width, gabaritH:cfg.input.height,
             detalii:"rulou", cantitate:cfg.qty||1, client:client.name, camera:cfg.camera||"—", clientId:client.id, cfgId:cfg.id+"-btb2", cfgIdRaw:cfg.id, arrKey:"configuratiiRulou"});
         }
