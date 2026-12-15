@@ -1836,8 +1836,11 @@ function validateCoulisseInput(input){
   if(input.height>5000){
     errors.push(`Înălțimea (${input.height}mm) depășește maximul admis de sistem (5000mm).`);
   }
-  if(width>5800 && rs===1){
-    errors.push(`Lățimea (${width}mm) depășește lungimea maximă a unei șine dintr-o bucată (5800mm). Alege minim 2 segmente de șină.`);
+  // Verificare pe lungimea PROFILULUI de șină (lățime − decalaj motor), nu pe cota de gabarit
+  const mot = MOTORS[input.motorKey];
+  const railLen = width - (mot ? mot.railOffset : 0);
+  if(railLen>5800 && rs===1){
+    errors.push(`Lungimea profilului de șină (${railLen}mm, la lățimea ${width}mm) depășește lungimea maximă a unei șine dintr-o bucată (5800mm). Alege minim 2 segmente de șină.`);
   }
   const uzuraNecentralaMultiSeg = rs>=2 && pack && !pack.center;
   const uzuraCentrala3Seg = pack && pack.center && rs===3;
@@ -3388,7 +3391,7 @@ function TabConfigurator({C,clients,setClients,clientIdFixat,camereLista,setCame
     result=coulisseCalc({width:Number(width),height:Number(height),motorKey,gliderKey,packKey,colourKey,railSegments:Number(railSegments),options});
     parts=getPartsList(result.articleCode,result,Number(quantity)||1,motorKey);
   }catch(e){ error=colourKey?"Verifică valorile introduse.":null; }
-  const {errors:validErrors,warnings:validWarnings}=validateCoulisseInput({width:Number(width),height:Number(height),railSegments:Number(railSegments),packKey,colourKey});
+  const {errors:validErrors,warnings:validWarnings}=validateCoulisseInput({width:Number(width),height:Number(height),motorKey,railSegments:Number(railSegments),packKey,colourKey});
 
   const selStyle={width:"100%",fontSize:13,border:`1px solid ${C.border}`,padding:"7px 10px",background:C.surface,outline:"none"};
   const lblStyle={fontSize:11,color:C.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",fontWeight:600,marginBottom:5,display:"block"};
