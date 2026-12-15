@@ -3398,25 +3398,7 @@ function TabConfigurator({C,clients,setClients,clientIdFixat,camereLista,setCame
 
   const clientObj=clients&&clients.find(c=>c.id===clientId);
 
-  const buildPrintHtml=(cfg)=>{
-    const rows=cfg.parts.map((p,i)=>`<tr><td style="padding:6px 10px;border:1px solid #ccc;text-align:right;">${i+1}</td><td style="padding:6px 10px;border:1px solid #ccc;">${p.code}</td><td style="padding:6px 10px;border:1px solid #ccc;">${p.desc}${p.colour?" ("+p.colour+")":""}</td><td style="padding:6px 10px;border:1px solid #ccc;text-align:right;">${p.qty}</td></tr>`).join("");
-    return `<html><head><title>Comandă Coulisse</title></head><body style="font-family:sans-serif;padding:20px;">
-      <h2>Configurator Coulisse SmartCurtain</h2>
-      ${cfg.clientName?`<p><b>Client:</b> ${cfg.clientName}</p><p><b>Destinație (cameră):</b> ${cfg.camera||"—"}</p>`:""}
-      ${cfg.observatii?`<p style="background:#5C6B65;color:#fff;padding:10px 14px;"><b>Observație:</b> ${cfg.observatii}</p>`:""}
-      <div style="border:1px solid #999;padding:10px 14px;margin:12px 0;background:#f4f2ee;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#555;font-weight:700;margin-bottom:8px;">Date introduse (nu sunt calcule ale sistemului)</div>
-        <div style="line-height:1.9;">
-          Lățime: ${cfg.input.width}mm<br/>Înălțime: ${cfg.input.height}mm<br/>Motor: ${cfg.input.motorKey}<br/>Călăreț: ${gliderEticheta(cfg.input.gliderKey)}<br/>Împachetare: ${cfg.input.packKey}<br/>Culoare: ${cfg.input.colourKey}<br/>Segmente șină: ${cfg.input.railSegments}<br/>Cantitate: ${cfg.input.quantity}
-        </div>
-      </div>
-      <p><b>Rezultat calcul:</b> Șină de tăiat: ${railCutLabel(cfg.result.rail,cfg.input.railSegments)} · Curea: ${cfg.result.belt}mm · Călărei/buc: ${gliderCountLabel(cfg.result.gliders,cfg.input.packKey)} · Cârlige/buc: ${cfg.result.hooks} · Console/buc: ${cfg.result.brackets} · Stackwidth: ${Math.round(cfg.result.stackwidth)}mm</p>
-      <table style="border-collapse:collapse;width:100%;margin-top:14px;">
-        <tr><th style="padding:6px 10px;border:1px solid #ccc;text-align:right;">#</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:left;">Cod</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:left;">Descriere</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:right;">Cantitate</th></tr>
-        ${rows}
-      </table>
-    </body></html>`;
-  };
+  const buildPrintHtml=(cfg)=>buildSinaPrintHtml(cfg);
 
   const printParts=()=>{
     if(!result) return;
@@ -3818,6 +3800,42 @@ function calaretiMontaj(c){
   }
   const imp=pk.center?"Deschidere centrală":(/Left/i.test(inp.packKey||"")?"Se strânge în stânga":/Right/i.test(inp.packKey||"")?"Se strânge în dreapta":(inp.packKey||""));
   return {tip,tot,split,imp,modif:!!o};
+}
+// Fișă de printare șină Coulisse: o singură pagină A4 portret, cu călăreții pentru montaj și poziționarea pe perete
+function buildSinaPrintHtml(cfg){
+  const e=(v)=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const inp=cfg.input||{}, res=cfg.result||{}, parts=cfg.parts||[];
+  const cm=calaretiMontaj(cfg), base=cm&&cm.modif?calaretiMontaj({...cfg,calOvr:null}):null;
+  const q=Number(inp.quantity)||1;
+  const pz=parsePozitie(cfg.pozitie);
+  const th="padding:3px 6px;border:1px solid #999;background:#e6e6e6;font-size:11px;";
+  const td="padding:3px 6px;border:1px solid #bbb;font-size:11px;";
+  const rows=parts.map((p,i)=>`<tr><td style="${td}text-align:right;">${i+1}</td><td style="${td}">${e(p.code)}</td><td style="${td}">${e(p.desc)}${p.colour?" ("+e(p.colour)+")":""}</td><td style="${td}text-align:right;font-weight:700;">${e(p.qty)}</td></tr>`).join("");
+  const cell=(l,v)=>`<td style="padding:3px 8px;border:1px solid #ccc;font-size:12px;"><div style="font-size:9px;color:#666;text-transform:uppercase;letter-spacing:.04em;">${l}</div><b>${e(v)}</b></td>`;
+  const calBox=cm?`<div style="border:2px solid #222;padding:8px 12px;margin:8px 0;">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#555;font-weight:700;">Călăreți pentru montaj${cm.modif?" · modificat manual":""}</div>
+      <div style="font-size:20px;font-weight:700;margin-top:3px;">${e(cm.tip)} — ${cm.tot} buc.${q>1?` <span style="font-size:13px;font-weight:600;">pe fiecare șină (${q} șine)</span>`:""}</div>
+      ${cm.split?`<div style="font-size:14px;margin-top:2px;">Împărțire pe cele 2 părți: <b>${cm.split}</b></div>`:""}
+      <div style="font-size:12px;color:#333;margin-top:2px;">${e(cm.imp)}</div>
+      ${base?`<div style="font-size:11px;color:#666;margin-top:3px;">Din calcul: ${e(base.tip)}, ${base.tot} buc.${base.split?" ("+base.split+")":""}</div>`:""}
+    </div>`:"";
+  const pozBox=pz?`<div style="margin:8px 0;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#555;font-weight:700;">Poziționare pe perete (mm)</div>
+      <div style="display:flex;border:1.5px solid #222;margin-top:4px;">${pz.segs.map((g,k)=>`<div style="flex:${g.v};min-width:46px;padding:5px 4px;text-align:center;font-size:12px;background:${k%2?"#d9d9d9":"#f3f3f3"};${k?"border-left:1.5px solid #222;":""}"><b>${e(String(g.v).replace(".",","))}</b>${g.label?"<br>"+e(g.label):""}</div>`).join("")}</div></div>`
+    :(cfg.pozitie?`<div style="margin:8px 0;font-size:12px;"><b>Poziționare:</b> ${e(cfg.pozitie)}</div>`:"");
+  const rw=(l,v,big)=>`<tr><td style="padding:5px 10px;border-bottom:1px solid #ccc;font-size:12px;color:#444;width:42%;">${l}</td><td style="padding:5px 10px;border-bottom:1px solid #ccc;font-size:${big?20:16}px;font-weight:700;">${v}</td></tr>`;
+  const dim=`<div style="border:2px solid #222;margin:8px 0;"><div style="background:#222;color:#fff;padding:4px 10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Dimensiuni și date importante</div>
+    <table style="border-collapse:collapse;width:100%;">
+      ${rw("Lățime",e(inp.width)+" mm",1)}${rw("Înălțime",e(inp.height)+" mm",1)}${rw("Șină de tăiat",e(railCutLabel(res.rail,inp.railSegments)),1)}
+      ${rw("Motor",e(inp.motorKey))}${rw("Împachetare",e(inp.packKey))}${rw("Culoare",e(inp.colourKey))}${rw("Segmente șină",e(inp.railSegments))}${rw("Cantitate",q+" buc.")}
+    </table></div>`;
+  const calc=`<div style="font-size:12px;margin:6px 0;"><b>Alte valori din calcul:</b> Curea ${e(res.belt)} mm · Cârlige/buc ${e(res.hooks)} · Console/buc ${e(res.brackets)}${res.stackwidth!=null?" · Stackwidth "+Math.round(res.stackwidth)+" mm":""}</div>`;
+  return `<html><head><title>Comandă Coulisse</title><style>@page{size:A4 portrait;margin:10mm}body{font-family:sans-serif;margin:0;color:#111}table{page-break-inside:avoid}</style></head><body>
+    <div style="font-size:16px;font-weight:700;">Configurator Coulisse SmartCurtain</div>
+    ${cfg.clientName?`<div style="font-size:15px;margin:4px 0;"><b>Client:</b> ${e(cfg.clientName)} &nbsp;·&nbsp; <b>Cameră:</b> ${e(cfg.camera||"—")}</div>`:""}
+    ${cfg.observatii?`<div style="border:2px solid #222;padding:6px 12px;margin:6px 0;font-size:14px;"><b>Observație:</b> ${e(cfg.observatii)}</div>`:""}
+    ${dim}${calBox}${pozBox}${calc}
+    <table style="border-collapse:collapse;width:100%;margin-top:6px;"><tr><th style="${th}text-align:right;">#</th><th style="${th}text-align:left;">Cod</th><th style="${th}text-align:left;">Descriere</th><th style="${th}text-align:right;">Cant.</th></tr>${rows}</table>
+  </body></html>`;
 }
 // Centralizator pentru montaj (fără costuri): cameră, dimensiuni, buc., poziționare, observații
 /* ===== Distanțe șine (scafă): calcul + schiță + tab ===== */
@@ -11190,8 +11208,7 @@ function TabDan({danEvents,onAddDanTask,onDelDanTask,onUpdDanTask,clients,setCli
           </div>
           {(client.configuratiiSina||[]).map(cfg=>
             <ConfigSalvataRow key={cfg.id} cfg={cfg} clientId={client.id} setClients={setClients} C={C} onEdit={()=>{setPendingEditCfg({type:"sina",cfg,clientId:client.id});setDanView("cfg");}} catalogCostComponente={catalogCostComponente} onPrint={()=>{
-              const rows=cfg.parts.map((p,i)=>`<tr><td style="padding:6px 10px;border:1px solid #ccc;text-align:right;">${i+1}</td><td style="padding:6px 10px;border:1px solid #ccc;">${p.code}</td><td style="padding:6px 10px;border:1px solid #ccc;">${p.desc}${p.colour?" ("+p.colour+")":""}</td><td style="padding:6px 10px;border:1px solid #ccc;text-align:right;">${p.qty}</td></tr>`).join("");
-              const html=`<html><head><title>Comandă Coulisse ${cfg.result.articleCode}</title></head><body style="font-family:sans-serif;padding:20px;"><h2>Configurator Coulisse SmartCurtain</h2><p><b>Client:</b> ${client.name}</p><p><b>Destinație (cameră):</b> ${cfg.camera||"—"}</p>${cfg.observatii?`<p style="background:#5C6B65;color:#fff;padding:10px 14px;"><b>Observație:</b> ${cfg.observatii}</p>`:""}<p><b>Cod articol:</b> ${cfg.result.articleCode}</p><p>Lățime: ${cfg.input.width}mm · Înălțime: ${cfg.input.height}mm · Motor: ${cfg.input.motorKey} · Călăreț: ${gliderEticheta(cfg.input.gliderKey)} · Împachetare: ${cfg.input.packKey} · Culoare: ${cfg.input.colourKey} · Cantitate: ${cfg.input.quantity}</p><p>Șină de tăiat: ${railCutLabel(cfg.result.rail,cfg.input.railSegments)} · Curea: ${cfg.result.belt}mm · Călărei/buc: ${gliderCountLabel(cfg.result.gliders,cfg.input.packKey)} · Cârlige/buc: ${cfg.result.hooks} · Console/buc: ${cfg.result.brackets}</p><table style="border-collapse:collapse;width:100%;margin-top:14px;"><tr><th style="padding:6px 10px;border:1px solid #ccc;text-align:right;">#</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:left;">Cod</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:left;">Descriere</th><th style="padding:6px 10px;border:1px solid #ccc;text-align:right;">Cantitate</th></tr>${rows}</table></body></html>`;
+              const html=buildSinaPrintHtml({...cfg,clientName:client.name});
               printHtmlDoc(html);
             }}/>
           )}
